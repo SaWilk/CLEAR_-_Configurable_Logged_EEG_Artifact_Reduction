@@ -19,6 +19,22 @@ jobs:
         with:
           fetch-depth: 0
 
+      # Set up MATLAB and other MathWorks products on the runner.
+      - name: Set up MATLAB
+        uses: matlab-actions/setup-matlab@v3
+        with:
+          release: latest
+          cache: true
+          # Set up additional products using the products input.
+          # See https://github.com/matlab-actions/setup-matlab/#set-up-matlab
+          # products: Simulink Deep_Learning_Toolbox
+
+      # Run tests authored using the MATLAB unit testing framework or Simulink Test.
+      - name: Run MATLAB tests
+        uses: matlab-actions/run-tests@v3
+        with:
+          select-by-folder: tests
+         
       - name: Check README is updated when files are added to test suite
         if: github.event_name != 'workflow_dispatch'
         env:
@@ -42,23 +58,6 @@ jobs:
             exit 1
           fi
           
-      # Set up MATLAB and other MathWorks products on the runner.
-      - name: Set up MATLAB
-        uses: matlab-actions/setup-matlab@v3
-        with:
-          release: latest
-          cache: true
-          # Set up additional products using the products input.
-          # See https://github.com/matlab-actions/setup-matlab/#set-up-matlab
-          # products: Simulink Deep_Learning_Toolbox
-
-      # Run tests authored using the MATLAB unit testing framework or Simulink Test.
-      - name: Run MATLAB tests
-        uses: matlab-actions/run-tests@v3
-        with:
-          select-by-folder: tests
-         
-
       # Alternatively, run tasks from your buildfile.m.
       # - name: Run MATLAB build
       #   uses: matlab-actions/run-build@v3
