@@ -54,7 +54,7 @@ cfg.qc.table_delimiter = ';';
 % -------------------------------------------------------------------------
 cfg.pipeline = struct();
 cfg.pipeline.name        = " "; % set recognizable name: project name used in cfg and logsheader
-cfg.pipeline.step_prefix = " ";                % step 02-06 function prefix, needed to find step-functions. Keep as "eeg" unless you have a good reason to change it.
+cfg.pipeline.step_prefix = " "; % step 02-06 function prefix, needed to find step-functions. Keep as "eeg" unless you have a good reason to change it.
 
 cfg.constants = struct();
 cfg.constants.log_prefix_master = " "; % master log filename prefix
@@ -62,7 +62,7 @@ cfg.constants.log_prefix_master = " "; % master log filename prefix
 cfg.bids = struct();
 cfg.bids.dataset_folder_name = " ";   % BIDS dataset folder name (if you have multiple datasets in the same raw folder)
 cfg.bids.task_label          = " ";   % BIDS task label of EEG dataset
-cfg.bids.session_label       = " ";         % BIDS session label
+cfg.bids.session_label       = " ";   % BIDS session label
 
 
 % -------------------------------------------------------------------------
@@ -271,12 +271,12 @@ cfg.steps.enable_downstream_rerun = true; % if true, sets all downstream steps
 % automatically also be set to run
 
 cfg.steps.prep_01_bids_formatting = struct( ...
-    'run', true, ...                % Step 01 creates/updates cfg.paths.bids_root from source_*_root
+    'run', false, ...                % Step 01 creates/updates cfg.paths.bids_root from source_*_root
     'overwrite_mode', "delete", ...
     'overwrite_if_older_than', "");
 
 cfg.steps.prep_02_triggerfix = struct( ...
-    'run', true, ...
+    'run', false, ...
     'overwrite_mode', "delete", ...
     'overwrite_if_older_than', "");
 

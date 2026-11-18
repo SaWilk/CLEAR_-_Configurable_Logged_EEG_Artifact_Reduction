@@ -1,0 +1,43 @@
+--- for Pipeline Tests leave unchanged
+
+***
+PROFILE: hpc_hummel
+
+source_eeg_root:
+source_beh_root:
+bids_root:
+derivatives_root:
+
+**toolboxes
+
+eeglab:
+erplab:
+faster:
+
+***
+PROFILE: pc
+
+source_eeg_root:
+source_beh_root:
+bids_root:C:\Users\bbe0557\HomeOffice\tempData\eeg\AD2\rawdata
+derivatives_root:C:\Users\bbe0557\HomeOffice\tempData\eeg\AD2\derivatives
+
+**toolboxes
+
+eeglab: C:\Users\bbe0557\HomeOffice\toolboxes\eeglab2026.0.0
+erplab: C:\Users\bbe0557\HomeOffice\toolboxes\eeglab2026.0.0\plugins\ERPLAB12.20
+faster: C:\Users\bbe0557\HomeOffice\toolboxes\FASTER
+
+***
+PROFILE: server
+
+source_eeg_root:
+source_beh_root:
+bids_root:
+derivatives_root:
+
+**toolboxes
+
+eeglab:
+erplab:
+faster:
