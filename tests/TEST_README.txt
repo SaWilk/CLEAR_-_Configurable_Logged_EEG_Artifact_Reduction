@@ -6,3 +6,5 @@ Smoke test:
     - 
 TriggerfixTest:
     - 
+BasicFunctionTest:
+    - Checks if Config struct has all required step fields
