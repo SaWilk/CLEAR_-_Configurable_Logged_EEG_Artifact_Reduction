@@ -54,7 +54,7 @@ cfg.qc.table_delimiter = ';';
 % -------------------------------------------------------------------------
 cfg.pipeline = struct();
 cfg.pipeline.name        = " "; % set recognizable name: project name used in cfg and logsheader
-cfg.pipeline.step_prefix = " "; % step 02-06 function prefix, needed to find step-functions. Keep as "eeg" unless you have a good reason to change it.
+cfg.pipeline.step_prefix = "eeg"; % step 02-06 function prefix, needed to find step-functions. Keep as "eeg" unless you have a good reason to change it.
 
 cfg.constants = struct();
 cfg.constants.log_prefix_master = " "; % master log filename prefix
