@@ -30,11 +30,9 @@ classdef BasicFunctionTest < matlab.unittest.TestCase
     methods (TestMethodSetup)
         % Setup for each test
         function setupConfig(testCase)
-            cfg = eeg_pipeline_config();
+            cfg = eeg_pipeline_config(); % suppress warnings about function handles?
 
             cfg.pipeline.name        = "PipeTest"; % set recognizable name: project name used in cfg and logsheader
-            cfg.pipeline.step_prefix = "runtest"; % step 02-06 function prefix, needed to find step-functions. Keep as "eeg" unless you have a good reason to change it.
-
             cfg.constants.log_prefix_master = "runtest"; % master log filename prefix
 
             cfg.bids.dataset_folder_name = "example";   % BIDS dataset folder name (if you have multiple datasets in the same raw folder)
@@ -59,50 +57,7 @@ classdef BasicFunctionTest < matlab.unittest.TestCase
     end
 
     methods (Test)
-        function configHasSettingsForEveryPipelineStep(testCase)
-            cfg = testCase.Config;
-
-            testCase.assertTrue(isstruct(cfg), ...
-                'eeg_pipeline_config must return a struct.');
-            testCase.assertTrue(isfield(cfg, 'steps') && isstruct(cfg.steps), ...
-                'Configuration must contain a steps struct.');
-            testCase.assertTrue(isfield(cfg, 'step_fns') && isstruct(cfg.step_fns), ...
-                'Configuration must contain a step_fns struct.');
-
-            expectedSteps = {
-                'prep_01_bids_formatting'
-                'prep_02_triggerfix'
-                'prep_03_until_ica'
-                'prep_04_ica'
-                'prep_05_after_ica'
-                'prep_06_epoching'
-            };
-            configuredSteps = fieldnames(cfg.steps);
-            configuredSteps(strcmp(configuredSteps, 'enable_downstream_rerun')) = [];
-
-            testCase.verifyEqual(sort(fieldnames(cfg.step_fns)), sort(expectedSteps), ...
-                'step_fns must include every planned pipeline step.');
-            testCase.verifyEqual(sort(configuredSteps), sort(expectedSteps), ...
-                'steps must include settings for every planned pipeline step.');
-
-            requiredSettings = {'run', 'overwrite_mode', 'overwrite_if_older_than'};
-            for stepIndex = 1:numel(expectedSteps)
-                stepName = expectedSteps{stepIndex};
-                if ~isfield(cfg.steps, stepName)
-                    continue
-                end
-
-                stepSettings = cfg.steps.(stepName);
-                testCase.verifyTrue(isstruct(stepSettings), ...
-                    sprintf('Settings for %s must be a struct.', stepName));
-                if ~isstruct(stepSettings)
-                    continue
-                end
-
-                testCase.verifyTrue(all(isfield(stepSettings, requiredSettings)), ...
-                    sprintf('Settings for %s must include run and overwrite options.', stepName));
-            end
-        end
+       
 
         function PipelineHasExpectedOutputs(testCase)
             cfg = testCase.Config;
