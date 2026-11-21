@@ -666,7 +666,7 @@ cfg.prep_03.break_on_validation_fail = "skip";
 %
 % Output folder:
 %   <derivatives_root>/qc/03_break_cropping/
-cfg.prep_03.write_break_cropping_qc = true;
+cfg.prep_03.write_break_cropping_qc = false;
 
 % -------------------------------------------------------------------------
 % IMPORTANT make sure these include your channel labels for AUX/EOG, otherwise channels will be included as EEG in ICA
@@ -892,7 +892,7 @@ cfg.prep_05.iclabel_muscle_remove_thr    = 0.85;
 cfg.prep_05.iclabel_heart_remove_thr     = 0.85;
 cfg.prep_05.iclabel_linenoise_remove_thr = 0.85;
 cfg.prep_05.iclabel_channoise_remove_thr = 0.85;
-cfg.prep_05.iclabel_other_remove_thr     = 1.01;
+cfg.prep_05.iclabel_other_remove_thr     = 1.00;
 cfg.prep_05.iclabel_brain_min_keep_thr   = 0.00;
 
 cfg.prep_05.save_ic_topos_png   = true;
