@@ -375,6 +375,27 @@ classdef BasicFunctionTest < matlab.unittest.TestCase
                         sprintf('Step 06 aggregate QC output was not created: %s', ...
                         aggregateSummaryNames{outputIndex}));
                 end
+
+                LogDir = cfg.paths.logs_dir;
+                logs = dir(fullfile(LogDir, '*.txt'));
+
+                testCase.verifyTrue(exist(LogDir, 'dir') == 7, ...
+                    'Log directory was not created.');
+                testCase.verifyNotEmpty(dir(fullfile(LogDir, '*.log')), ...
+                    'No log files were created in the log directory.');
+                testCase.verifyTrue(any(contains({logs.name}, char(cfg.constants.log_prefix_master))), ...
+                    'Master pipeline log file was not created.');
+
+                for subjectIndex = 1:numel(subjectIds)
+                    subjectId = subjectIds{subjectIndex};
+                    subjectLogPattern = sprintf('*sub-%s*.txt', subjectId);
+                    subjectLogs = dir(fullfile(LogDir, subjectLogPattern));
+                    testCase.verifyNotEmpty(subjectLogs, ...
+                        sprintf('No log file was created for sub-%s.', subjectId));
+                end
+
+                % TODO: add summary that reads logs and checks for errors/warnings, and that all expected steps were run, e.g. in step03 raw_cleandata could not find a function and was therefore skipped, but the pipeline still completed without error. This should be flagged as a failure.
+
             end
         end
     end
