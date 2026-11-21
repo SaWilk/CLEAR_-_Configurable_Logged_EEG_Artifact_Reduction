@@ -11,7 +11,8 @@ BasicFunctionTest:
     - Runs an isolated Step 01 BIDS conversion for baseline/rest and event-locked/door.
     - Uses tests/data/eeg, copies it outside the repository, and verifies sub-/ses-/eeg structure and renamed triplets.
     - cfg.prep_01.existing_bids_vhdr_regex is used only when do_eeg=false; this test sets do_eeg=true.
-    - Runs the pipeline for baseline/rest and event-locked/door with Step 02 disabled.
-    - Stages tests/resources/raw and all pipeline outputs in a temporary folder outside the repository.
-    - Expects BIDS-formatted input under sub-*/ses-01/eeg/ with task-rest and task-door *_eeg.vhdr files.
-    - Checks the derivative folder structure and final .set outputs; add confirmed output paths to the test placeholder.
+    - Runs the pipeline for baseline/rest and event-locked/door with Step 02 disabled and Steps 01, 03, 04, 05, and 06 enabled.
+    - Stages the raw input and all pipeline outputs in a temporary folder outside the repository.
+    - Configures baseline epoching as non-overlapping 10-second epochs.
+    - Configures door event-locked epoching on S  3 (reward) and S  4 (no_reward), with a minimum of 3 retained trials per condition.
+    - Checks Step 03-06 data and QC outputs for both modes.
