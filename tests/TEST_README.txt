@@ -8,6 +8,9 @@ Smoke test:
 TriggerfixTest:
     - 
 BasicFunctionTest:
+    - Runs an isolated Step 01 BIDS conversion for baseline/rest and event-locked/door.
+    - Uses tests/data/eeg, copies it outside the repository, and verifies sub-/ses-/eeg structure and renamed triplets.
+    - cfg.prep_01.existing_bids_vhdr_regex is used only when do_eeg=false; this test sets do_eeg=true.
     - Runs the pipeline for baseline/rest and event-locked/door with Step 02 disabled.
     - Stages tests/resources/raw and all pipeline outputs in a temporary folder outside the repository.
     - Expects BIDS-formatted input under sub-*/ses-01/eeg/ with task-rest and task-door *_eeg.vhdr files.

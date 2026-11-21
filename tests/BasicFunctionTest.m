@@ -5,6 +5,9 @@ classdef BasicFunctionTest < matlab.unittest.TestCase
         OutputDir
         InputDir
         Config
+        epochingModes
+        taskLabels
+        sessionLabels
     end
     
     methods (TestClassSetup)
@@ -19,19 +22,16 @@ classdef BasicFunctionTest < matlab.unittest.TestCase
                 fullfile(testCase.RepoRoot, 'steps')));
             testCase.applyFixture(matlab.unittest.fixtures.PathFixture( ...
                 fullfile(testCase.RepoRoot, 'tests')));
-            testCase.applyFixture(matlab.unittest.fixtures.PathFixture( ...
-                fullfile(testCase.RepoRoot, 'tests', 'resources')));
 
             outputFixture = testCase.applyFixture( ...
                 matlab.unittest.fixtures.TemporaryFolderFixture);
             testCase.OutputDir = outputFixture.Folder;
 
-            % check that testdata can be found
-            rawFixtureDir = fullfile(testCase.RepoRoot, 'tests', 'resources', 'data');
+            rawFixtureDir = fullfile(testCase.RepoRoot, 'tests', 'data', 'eeg');
             testCase.assertTrue(exist(rawFixtureDir, 'dir') == 7, ...
                 sprintf('Test input folder not found: %s', rawFixtureDir));
 
-            testCase.InputDir = fullfile(testCase.OutputDir, 'data'); % copy data outside of repo to simulate "real context"
+            testCase.InputDir = fullfile(testCase.OutputDir, 'raw'); % copy data outside of repo to simulate "real context"
             [~, ~] = mkdir(testCase.InputDir);
             fixtureEntries = dir(rawFixtureDir);
             fixtureEntries = fixtureEntries(~ismember( ...
@@ -52,7 +52,6 @@ classdef BasicFunctionTest < matlab.unittest.TestCase
                 repoRootPrefix, 'IgnoreCase', true), ...
                 'Pipeline input data must be staged outside the repository.');
         end
-
     end
 
     methods (TestMethodSetup)
@@ -63,9 +62,6 @@ classdef BasicFunctionTest < matlab.unittest.TestCase
             cfg.pipeline.name        = "PipeTest"; % set recognizable name: project name used in cfg and logsheader
             cfg.constants.log_prefix_master = "runtest"; % master log filename prefix
 
-            cfg.bids.dataset_folder_name = "data";   % BIDS dataset folder name (if you have multiple datasets in the same raw folder)
-            cfg.bids.session_label       = "01";   % BIDS session label
-
             local_paths = eeg_pipeline_local_paths_from_txt(); % TODO: check if test can find resources/PATHS.txt and use it (otherwise move it to temp folder and adjust specified paths in textfile to match test structure
             cfg.paths.profile_paths = local_paths;
             cfg.paths.source_eeg_root = string(testCase.InputDir);
@@ -73,6 +69,7 @@ classdef BasicFunctionTest < matlab.unittest.TestCase
             cfg.paths.bids_root = string(testCase.InputDir);
             cfg.paths.derivatives_root = string(fullfile(testCase.OutputDir, 'derivatives'));
             cfg.paths.logs_dir = string(fullfile(testCase.OutputDir, 'logs'));
+
             cfg.toolboxes.path_eeglab_pc     = string(local_paths.toolboxes.eeglab_pc); % CHECK: if test runs on github: how are dependencies/toolboxes called?
             cfg.toolboxes.path_eeglab_server = string(local_paths.toolboxes.eeglab_server);
             cfg.toolboxes.path_eeglab_hpc    = string(local_paths.toolboxes.eeglab_hpc);
@@ -85,22 +82,114 @@ classdef BasicFunctionTest < matlab.unittest.TestCase
             cfg.toolboxes.path_erplab_server = string(local_paths.toolboxes.erplab_server);
             cfg.toolboxes.path_erplab_hpc    = string(local_paths.toolboxes.erplab_hpc);
 
-            cfg.constants.valid_sub_id_regex = '^\d{5}$';
-            cfg.prep_01.raw_eeg_regex = '^sub-(\d{5})_ses-\d+_task-[^.]+\.vhdr$';
+            cfg.steps.enable_downstream_rerun = false;
 
-            cfg.bids.session_label = "1";
-
+            testCase.epochingModes = ["baseline", "event_locked"];
+            testCase.taskLabels = ["rest", "door"];
+            testCase.sessionLabels = ["01", "02"];
             testCase.Config = cfg;
         end
     end
 
     methods (Test)
        
+        function BIDSconversionWorks(testCase)
+            testCase.assertTrue(exist(testCase.InputDir, 'dir') == 7, ...
+                'The raw fixture folder must be staged outside the repository.');
+
+            for modeIndex = 1:numel(testCase.taskLabels)
+                taskLabel = testCase.taskLabels(modeIndex);
+                sessionLabel = testCase.sessionLabels(modeIndex);
+                bidsRoot = fullfile(testCase.OutputDir, 'bids', char(taskLabel));
+
+                cfg = testCase.Config;
+                cfg.bids.task_label = taskLabel;
+                cfg.bids.session_label = sessionLabel;
+                cfg.prep_01.task_label = taskLabel;
+                cfg.prep_01.session_label = sessionLabel;
+                cfg.prep_01.do_eeg = true;
+                cfg.prep_01.do_beh = false;
+                cfg.prep_01.raw_eeg_regex = sprintf( ...
+                    '^sub-(\\d+)_ses-[^_]+_task-%s(?:_run-(\\d+))?(?:_eeg)?\\.vhdr$', ...
+                    char(taskLabel));
+                cfg.paths.bids_root = string(bidsRoot);
+                cfg.paths.derivatives_root = string(fullfile(testCase.OutputDir, ...
+                    'derivatives', char(taskLabel)));
+                cfg.paths.logs_dir = string(fullfile(testCase.OutputDir, ...
+                    'logs', char(taskLabel)));
+
+                repoRootPrefix = string(testCase.RepoRoot) + filesep;
+                testCase.assertFalse(startsWith(string(bidsRoot), ...
+                    repoRootPrefix, 'IgnoreCase', true), ...
+                    'BIDS conversion output must be outside the repository.');
+
+                headerFiles = dir(fullfile(testCase.InputDir, '*.vhdr'));
+                subjectIds = {};
+                for headerIndex = 1:numel(headerFiles)
+                    tokens = regexp(headerFiles(headerIndex).name, ...
+                        char(cfg.prep_01.raw_eeg_regex), 'tokens', 'once');
+                    if isempty(tokens)
+                        continue;
+                    end
+                    subjectIds{end+1} = sprintf('%03d', str2double(tokens{1})); %#ok<AGROW>
+                end
+                subjectIds = unique(subjectIds, 'stable');
+                testCase.assertNotEmpty(subjectIds, sprintf( ...
+                    'No raw EEG header (.vhdr) matched task "%s" with raw_eeg_regex.', ...
+                    char(taskLabel)));
+
+                helpers = eeg_pipeline_helpers(fullfile(testCase.OutputDir, ...
+                    'step01-bootstrap.log'));
+
+                for subjectIndex = 1:numel(subjectIds)
+                    subjectId = subjectIds{subjectIndex};
+                    paths = helpers.build_paths(cfg, subjectId);
+                    stepOut = eeg_prep01_bids_formatting( ...
+                        subjectId, cfg, paths, helpers);
+
+                    testCase.verifyTrue(stepOut.ok, sprintf( ...
+                        'Step 01 failed for sub-%s and task-%s: %s', ...
+                        subjectId, char(taskLabel), stepOut.message));
+
+                    eegDir = fullfile(bidsRoot, ['sub-' subjectId], ...
+                        ['ses-' char(sessionLabel)], 'eeg');
+                    testCase.verifyTrue(exist(eegDir, 'dir') == 7, sprintf( ...
+                        'Missing BIDS EEG directory: %s', eegDir));
+
+                    matchingHeaders = dir(fullfile(eegDir, sprintf( ...
+                        'sub-%s_ses-%s_task-%s*_eeg.vhdr', ...
+                        subjectId, char(sessionLabel), char(taskLabel))));
+                    testCase.verifyNotEmpty(matchingHeaders, sprintf( ...
+                        'Missing renamed BIDS header (.vhdr) for sub-%s, ses-%s, task-%s.', ...
+                        subjectId, char(sessionLabel), char(taskLabel)));
+
+                    for fileIndex = 1:numel(matchingHeaders)
+                        [~, baseName] = fileparts(matchingHeaders(fileIndex).name);
+                        baseName = erase(baseName, '_eeg');
+                        testCase.verifyTrue(isfile(fullfile(eegDir, [baseName '_eeg.vmrk'])), ...
+                            'Marker (.vmrk) file was not copied.');
+                        testCase.verifyTrue(isfile(fullfile(eegDir, [baseName '_eeg.eeg'])) || ...
+                            isfile(fullfile(eegDir, [baseName '_eeg.dat'])), ...
+                            'EEG data (.eeg) is missing from BIDS directory.');
+                    end
+                end
+            end
+        end
 
         function PipelineHasExpectedOutputs(testCase)
-            modeNames = ["baseline", "event-locked"];
-            epochingModes = ["baseline", "event_locked"];
-            taskLabels = ["rest", "door"];
+
+            cfg = testCase.Config;
+
+            cfg.steps.prep_01_bids_formatting.run = true;
+            cfg.steps.prep_02_triggerfix.run = false;
+            cfg.steps.prep_03_until_ica.run = true;
+            cfg.steps.prep_04_for_ica.run = true;
+            cfg.steps.prep_05_after_ica_runica.run = true;
+            cfg.steps.prep_06_until_epoching_runica.run = true;
+
+            epochingModes = testCase.epochingModes;
+            taskLabels = testCase.taskLabels;
+
             expectedDerivativeDirectories = [ ...
                 "01_trigger_fix"
                 "02_until_ica"
@@ -110,8 +199,8 @@ classdef BasicFunctionTest < matlab.unittest.TestCase
                 "06_epoched_runica"
                 "qc"];
 
-            for modeIndex = 1:numel(modeNames)
-                modeName = modeNames(modeIndex);
+            for modeIndex = 1:numel(epochingModes)
+                modeName = epochingModes(modeIndex);
                 cfg = testCase.Config;
                 cfg.prep_06.epoching_mode = epochingModes(modeIndex);
                 cfg.bids.task_label = taskLabels(modeIndex);
