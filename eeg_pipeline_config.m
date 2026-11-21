@@ -84,7 +84,7 @@ cfg.paths.profile_paths = struct();
 
 % Load local paths from separate file eeg_pipeline_local_paths.m; 
 % adjust local and HPC paths to data there
-cfg.paths.profile_paths = eeg_pipeline_local_paths();
+cfg.paths.profile_paths = eeg_pipeline_local_paths_from_txt();
 
 % only set these if paths deviate but you do not want to change the profile
 cfg.paths.bids_root_override        = "";
@@ -97,7 +97,7 @@ cfg.paths.source_beh_root_override  = "";
 % =========================================================================
 cfg.toolboxes = struct();
 
-local_paths = eeg_pipeline_local_paths();   %% Load local paths from separate file eeg_pipeline_local_paths.m; 
+local_paths = eeg_pipeline_local_paths_from_txt();   %% Load local paths from separate file eeg_pipeline_local_paths.m; 
 % adjust local and HPC paths for toolboxes there (EEGLab, FASTER, ERPLab)
 
 cfg.toolboxes.path_eeglab_pc     = string(local_paths.toolboxes.eeglab_pc);
@@ -256,7 +256,7 @@ cfg.subjects.min_id = []; % process all subjects with a higher ID than...
 % PARALLEL
 % =========================================================================
 cfg.parallel = struct();
-cfg.parallel.enable         = true;   % allow parallel execution
+cfg.parallel.enable         = false;   % allow parallel execution
 cfg.parallel.force_workers  = 20;     % explicit worker count, to keep peace with IT admins. If left empty, will use all available cores.
 % for automatic determination (recommended)
 
@@ -265,13 +265,13 @@ cfg.parallel.force_workers  = 20;     % explicit worker count, to keep peace wit
 % =========================================================================
 cfg.steps = struct();
 
-cfg.steps.enable_downstream_rerun = true; % if true, sets all downstream steps 
+cfg.steps.enable_downstream_rerun = false; % if true, sets all downstream steps 
 % to run when a step is set to run. E.g. if Step 03 is set to run, but output 
 % for steps 04-06 already exists from a previous run, Steps 04-06 will 
 % automatically also be set to run
 
 cfg.steps.prep_01_bids_formatting = struct( ...
-    'run', false, ...                % Step 01 creates/updates cfg.paths.bids_root from source_*_root
+    'run', true, ...                % Step 01 creates/updates cfg.paths.bids_root from source_*_root
     'overwrite_mode', "delete", ...
     'overwrite_if_older_than', "");
 
