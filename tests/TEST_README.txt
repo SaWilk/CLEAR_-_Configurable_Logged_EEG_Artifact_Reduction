@@ -15,4 +15,6 @@ BasicFunctionTest:
     - Stages the raw input and all pipeline outputs in a temporary folder outside the repository.
     - Configures baseline epoching as non-overlapping 10-second epochs.
     - Configures door event-locked epoching on S  3 (reward) and S  4 (no_reward), with a minimum of 3 retained trials per condition.
-    - Checks Step 03-06 data and QC outputs for both modes.
+    - Checks Step 01 and Step 03-06 data and QC outputs for both modes.
+    - Verifies master and per-subject .log files are created under each mode's derivatives/logs folder.
+    - Prints a basic-output success summary and reports non-fatal warning categories only when they appear in every subject log for that mode.
