@@ -247,9 +247,9 @@ end
 % SUBJECTS
 % =========================================================================
 cfg.subjects = struct();
-cfg.subjects.list   = [ ]; % explicit subject list, e.g. {'211','212'}, leave 
+cfg.subjects.list   = {}; % explicit subject list, e.g. {'211','212'}, leave 
 % empty to autodetect from source_eeg_root using cfg.constants.valid_sub_id_regex
-cfg.subjects.min_id = []; % process all subjects with a higher ID than...
+cfg.subjects.min_id = {}; % process all subjects with a higher ID than...
 % numeric/string ID, no lower cutoff if left empty 
 
 % =========================================================================
@@ -325,19 +325,21 @@ cfg.prep_01.write_readme_if_exporter_did_not = true; % write README if exporter 
 
 cfg.prep_01.copy_eeg_sidecar_log_to_events = false; % copy project-specific CF log as *_events.log
 
-cfg.prep_01.raw_eeg_regex = '^B_(\d{3})(?:_(\d{3}))?\.vhdr$'; % raw EEG 
+task_label = regexptranslate('escape', char(cfg.bids.task_label));
+cfg.prep_01.raw_eeg_regex = sprintf('^sub-(\d{3})_ses-(\d+)_task-%s(?:_run-(\d+))?\.vhdr$', task_label); % raw EEG 
 % filename pattern: Example: 
 % ^              start of the filename
-% B_             literal text: B_
+% sub-           literal text: sub-
 % (\d{3})        capture group 1: exactly three digits, e.g. 001 or 123 = subject ID
+% (\d+)          capture group 2: one or more digits = here session ID
 % (?: ... )      non-capturing group; used only for grouping, not extracted as separate output
 % _(\d{3})       underscore plus exactly three digits = optional run ID
 % ?              makes the whole previous group optional
 % \.             literal dot before the file extension
 % vhdr           literal file extension text: vhdr
 % $              end of the filename
-% so in the example B_001.vhdr, B_001_002.vhdr would match but not B_1.vhdr
-% B_0001.vhdr, A_001.vhdr B_001_02.vhdr B_001.eeg, ... 
+% so in the example sub-001_ses-1_task-[task_label].vhdr, sub-001_ses-02_task-[task_label]_run-1.vhdr would match but not sub-1.vhdr
+% sub-0001.vhdr, sub-001_session-2.vhdr sub-001_02.vhdr sub-001.eeg, ... 
 
 cfg.prep_01.existing_bids_vhdr_regex = ...
     '^sub-(\d+)_ses-(\d+)_task-([A-Za-z0-9]+)(?:_run-(\d+))?_eeg\.vhdr$'; % existing BIDS EEG header pattern used when do_eeg=false
