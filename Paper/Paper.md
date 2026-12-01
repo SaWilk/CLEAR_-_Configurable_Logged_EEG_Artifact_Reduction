@@ -47,7 +47,7 @@ Our pipeline fills the gap between automated pipelines that can be harmonized ac
 
 ##### Comparison to other commonly-used packages, build vs. contribute justification and why alternatives are insufficient
 
-There are multiple other available preprocessing pipelines for EEG data. Like most of the other available pipelines cited below, CLEAR runs with MATLAB and EEGLAB and is developed for EEG data collected with the brain Amp from Brain Vision. However, there are important differences to our CLEAR pipeline. Other than the HAPPE pipeline (Gabrad-Durnam et al., 2018), RELAX Jr (Bailey et al., 2023), and the MADE pipeline (Debnath et al., 2020), our pipeline does not follow a developmental Focus, but was tested to partially developed with an adolescent data set. Thus, it is suitable for older developmental samples and adult data due to flexible filter and artifact rejection settings. Our pipeline was developed across three working groups, for four different Research purposes and can thus be broadly applied without covering a specific line of statistical approach like the PREP Pipeline (Bigdely-Shamlo et al., 2015) and the APP pipeline (da Cruz et al., 2018) which focus on robust statistics. Other than the PyLossLess pipeline (Huberty et al., 2026) and the sEEGnal pipeline (Ramírez-Toraño et al., 2026), our pipeline follows common preprocessing steps that can be adjusted to tbe parsimonious but do not follow a non-destructive strategy per se. Similarily, our CLEAR pipeline features BIDS formatting and quality control like the Automagic piepline, which was developed for large and growing study data sets, but uses a different and more flexible artifact rejection approach. Our pipeline is most similar to the CLEAN pipeline (Böttcher et al., 2026) as it follows similar preprocessing steps. However, CLEAR offers more user-options to adjust each step and default settings to the individual data set and research purpose. With the config file, our CLEAR pipeline is thus uniquely user-friendly, adaptive and still consens-friendly for different research groups to analyse their data in a unified way.     
+There are multiple other available preprocessing pipelines for EEG data. Like most of the other available pipelines cited below, CLEAR runs with MATLAB and EEGLAB and is developed for EEG data collected with the brain Amp from Brain Vision. However, there are important differences to our CLEAR pipeline. Other than the HAPPE pipeline (Gabrad-Durnam et al., 2018), RELAX Jr (Bailey et al., 2023), and the MADE pipeline (Debnath et al., 2020), our pipeline does not follow a developmental Focus, but was tested to partially developed with an adolescent data set. Thus, it is suitable for older developmental samples and adult data due to flexible filter and artifact rejection settings. Our pipeline was developed across three working groups, for four different Research purposes and can thus be broadly applied without covering a specific line of statistical approach like the PREP Pipeline (Bigdely-Shamlo et al., 2015) and the APP pipeline (da Cruz et al., 2018) which focus on robust statistics. Other than the PyLossLess pipeline (Huberty et al., 2026) and the sEEGnal pipeline (Ramírez-Toraño et al., 2026), our pipeline follows common preprocessing steps that can be adjusted to tbe parsimonious but do not follow a non-destructive strategy per se. Similarily, our CLEAR pipeline features BIDS formatting and quality control like the Automagic piepline, which was developed for large and growing study data sets, but uses a different and more flexible artifact rejection approach. Our pipeline is most similar to the CLEAN pipeline (Böttcher et al., 2026) as it follows similar preprocessing steps. However, CLEAR offers more user-options to adjust each step and default settings to the individual data set and research purpose. With the config file, our CLEAR pipeline is thus uniquely user-friendly, adaptive and still consens-friendly for different research groups to analyse their data in a unified way.
 
 
 
@@ -57,12 +57,9 @@ There are multiple other available preprocessing pipelines for EEG data. Like mo
 
 ##### weighing trade-offs, Chosen design/architecture and connection to research; demonstrate meaningful design-thinking rather than code structure description
 
-* Config file user-friendly
-* step-wise Architecture and data storage for maximal Control and data Quality checks
+Our CLEAR pipeline is currently specified on EEG data recorded with brainAmp from Brain Vision as it is common in the field. It runs on MATLAB (The MathWorks, Inc., 2025 and 2026 tested) and uses the toolsboxes EEGLAB Delorme \& Makeig, 2004)and ERPLAB (Lopez-Calderon \& Luck, 2014) and optional FASTER (Citation?). Although MATLAB is a proprietary Software, it is commonly applied to preprocess EEG data. Our pipeline is designed in a step-wise manner and controlled through a config-file. This archtecture provides transparency as every step can be switched on and off and is stored in an individual folder with summary options for data quality control. Already preprocessed data can be skipped in the preprocessing, making it easy to preprocess subsamples of the data and to add data sets to an ongoing analysis. Furthermore, the step-wise nature helps to have an overview for the automated preprocessing. Automated tests are in place to check the compatibility of pull request with the main branch on github, facilitating contributions from users to the pipeline. With the config file, researchers can easily apply the pipeline and do not have to enter all scripts for individual steps. 
+
 * Default settings and their Purpose
-* MATLAB and toolboxes, BVR specific
-
-
 
 
 
@@ -107,4 +104,16 @@ RU funding
 
 
 ##### References
+
+Delorme A \& Makeig S (2004) EEGLAB: an open-source toolbox for analysis of single-trial EEG dynamics, Journal of Neuroscience Methods 134:9-21. PDF.
+
+Lopez-Calderon, J., \& Luck, S. J. (2014). ERPLAB: An open-source toolbox for the analysis of event-related potentials. Frontiers in human neuroscience, 8, 213
+
+The MathWorks, Inc. (2025). \*MATLAB\* (Version 25.2.0.3042426 \[R2025b] Update 1) \[Computer software]. https://www.mathworks.com/products/matlab.html
+
+The MathWorks, Inc. (2026). \*MATLAB\* (Version 26.1 \[R2026a]) \[Computer software]. https://www.mathworks.com/products/matlab.html
+
+
+
+
 
