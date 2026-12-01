@@ -139,7 +139,7 @@ If no header matches, check the active profile, source folder, ID pattern, and t
 
 ### Support
 
-For a reproducible error or a configuration issue that prevents your analysis, contact **Saskia Wilken** at [saskia.wilken@uni-hamburg.de](mailto:saskia.wilken@uni-hamburg.de). Include the command you ran, the relevant config settings, the steps needed to reproduce the issue, and the exact error message or a screenshot. A short excerpt from the participant log helps locate the failure.
+If you run into a problem, have a question about the pipeline, or would like to suggest an improvement, please open a GitHub issue. For bug reports, include the steps needed to reproduce the problem and any error message you received. We review issues regularly and consider suggestions for future releases.
 
 ## License and third-party software
 
