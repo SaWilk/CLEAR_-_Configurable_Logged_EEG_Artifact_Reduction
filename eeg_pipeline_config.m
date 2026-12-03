@@ -697,6 +697,12 @@ cfg.prep_03.downsample_hz = 250; % downsample frequency
 % Filter settings
 % -------------------------------------------------------------------------
 cfg.prep_03.highpass_hz          = 0.1; % set lower if you are interested in low-frequency components
+% recommendation: if the highpass filter is set below 0.1, strong drift might remain in the data. 
+% this can lead to an unexpected high number of rejected epochs
+% make sure to increase the ptp epoch rejection threshold (deviation from
+% zero still considered acceptable) and/or make the iclabel thresholds more
+% aggressive to ensure small artifacts do not cause epoch rejection as they
+% might trigger rejection more easily when they ride on top of a drift
 cfg.prep_03.lowpass_hz           = 40; % set higher if you are interested in higher frequencies
 cfg.prep_03.ica_prep_highpass_hz = 1; % only for the ica training set; leave if possible as ICA is sensitive towards slow drifts
 
