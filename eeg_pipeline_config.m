@@ -325,12 +325,11 @@ cfg.prep_01.write_readme_if_exporter_did_not = true; % write README if exporter 
 
 cfg.prep_01.copy_eeg_sidecar_log_to_events = false; % copy project-specific CF log as *_events.log
 
-task_label = regexptranslate('escape', char(cfg.bids.task_label));
-cfg.prep_01.raw_eeg_regex = sprintf('^sub-(\d{3})_ses-(\d+)_task-%s(?:_run-(\d+))?\.vhdr$', task_label); % raw EEG 
-% filename pattern: Example: 
+cfg.prep_01.raw_eeg_regex = ['^short_sub-(\d{3})_ses-\d+_task-' regexptranslate('escape', char(cfg.bids.task_label)) '(?:_run-(\d+))?\.vhdr$']; % Capture subject first and optional run second.
+% filename pattern - Example: 
 % ^              start of the filename
 % sub-           literal text: sub-
-% (\d{3})        capture group 1: exactly three digits, e.g. 001 or 123 = subject ID
+% (\d{5})        capture group 1: exactly five digits, e.g. 11122 or 00123 = subject ID
 % (\d+)          capture group 2: one or more digits = here session ID
 % (?: ... )      non-capturing group; used only for grouping, not extracted as separate output
 % _(\d{3})       underscore plus exactly three digits = optional run ID
