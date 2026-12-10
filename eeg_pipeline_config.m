@@ -18,6 +18,7 @@ function cfg = eeg_pipeline_config()
 % REQUIREMENTS
 %   - EEGLAB with ERPLAB plugin
 %   - FASTER
+%   - (BIOSIG plugin for BDF import pop_biosig - optional)
 %   - (AMICA - optional)
 %   - (cleanline - optional)
 %   - (zapline-plus - optional) https://eeglab.org/plugins/zapline-plus/ 
@@ -142,7 +143,7 @@ cfg.root_dir  = root_dir;
 % =========================================================================
 % CONSTANTS
 % =========================================================================
-cfg.constants.valid_sub_id_regex = '^\d{3}$';          % valid subject IDs, default: three digits like "001"
+cfg.constants.valid_sub_id_regex = '^\d+$';          % valid subject IDs, default: three digits like "001"
 cfg.constants.log_prefix_subject = 'sub';              % subject log prefix
 cfg.constants.datestr_master     = 'yyyymmdd_HHMMSS';  % master log timestamp format
 cfg.constants.datestr_subject    = 'yyyymmdd_HHMMSS_FFF'; % subject log timestamp format
@@ -320,12 +321,28 @@ cfg.prep_01 = struct();
 cfg.prep_01.do_eeg = true;  % copy/rename raw BrainVision EEG into BIDS
 cfg.prep_01.do_beh = false; % copy project-specific CF behavior files # HOWTO: what are CF files? specific format needed?
 
+
+
 cfg.prep_01.try_eeglab_bids_export           = false; % additionally try pop_exportbids after copying; doesn't work, leave disabled
 cfg.prep_01.write_readme_if_exporter_did_not = true; % write README if exporter did not create dataset-level description
 
 cfg.prep_01.copy_eeg_sidecar_log_to_events = false; % copy project-specific CF log as *_events.log
 
-cfg.prep_01.raw_eeg_regex = '^B_(\d{3})(?:_(\d{3}))?\.vhdr$'; % raw EEG 
+% Data format
+cfg.prep_01.input_format = "brainvision"; % "brainvision" | "bdf"
+
+cfg.prep_01.raw_eeg_regex = ...
+    '^B_(\d{5})(?:_(\d{5}))?\.vhdr$';
+
+cfg.prep_01.raw_bdf_regex = ...
+    '^B_(\d{5})(?:_(\d{5}))?\.bdf$';
+
+cfg.prep_01.existing_bids_vhdr_regex = ...
+    '^sub-(\d+)_ses-(\d+)_task-([A-Za-z0-9]+)(?:_run-(\d+))?_eeg\.vhdr$';
+
+cfg.prep_01.existing_bids_bdf_regex = ...
+    '^sub-(\d+)_ses-(\d+)_task-([A-Za-z0-9]+)(?:_run-(\d+))?_eeg\.bdf$';
+
 % filename pattern: Example: 
 % ^              start of the filename
 % B_             literal text: B_
@@ -338,10 +355,19 @@ cfg.prep_01.raw_eeg_regex = '^B_(\d{3})(?:_(\d{3}))?\.vhdr$'; % raw EEG
 % $              end of the filename
 % so in the example B_001.vhdr, B_001_002.vhdr would match but not B_1.vhdr
 % B_0001.vhdr, A_001.vhdr B_001_02.vhdr B_001.eeg, ... 
+% Resolve format-specific settings for use by downstream steps.
+format_cfg = helpers.resolve_eeg_format(cfg.prep_01);
 
-cfg.prep_01.existing_bids_vhdr_regex = ...
-    '^sub-(\d+)_ses-(\d+)_task-([A-Za-z0-9]+)(?:_run-(\d+))?_eeg\.vhdr$'; % existing BIDS EEG header pattern used when do_eeg=false
-   
+cfg.prep_01.input_format = format_cfg.input_format;
+cfg.prep_01.raw_input_extension = format_cfg.raw_input_extension;
+cfg.prep_01.raw_input_regex = format_cfg.raw_input_regex;
+cfg.prep_01.existing_bids_input_regex = ...
+    format_cfg.existing_bids_input_regex;  
+
+cfg.prep_01.source_search_recursive = true;
+cfg.prep_01.source_subject_folder_regex = ...
+    '(^|[\\/])sub-(\d+)([\\/]|$)';
+
 cfg.prep_01.session_label = cfg.bids.session_label; % get session label defined in project identity
 cfg.prep_01.task_label    = cfg.bids.task_label;    % get task label defined in project identity
 

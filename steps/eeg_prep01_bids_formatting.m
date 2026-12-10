@@ -44,8 +44,18 @@ try
     write_readme_if_needed     = isfield(step_cfg, 'write_readme_if_exporter_did_not') && logical(step_cfg.write_readme_if_exporter_did_not);
     copy_sidecar_log_to_events = isfield(step_cfg, 'copy_eeg_sidecar_log_to_events') && logical(step_cfg.copy_eeg_sidecar_log_to_events);
 
-    re_vhdr      = char(string(step_cfg.raw_eeg_regex));
-    re_bids_vhdr = char(string(step_cfg.existing_bids_vhdr_regex));
+    if ~isfield(step_cfg, 'input_format') || ...
+        ~isfield(step_cfg, 'raw_input_extension') || ...
+        ~isfield(step_cfg, 'raw_input_regex') || ...
+        ~isfield(step_cfg, 'existing_bids_input_regex')
+    error(['Step 01: resolved input-format settings are missing. ' ...
+        'Check cfg.prep_01.input_format and its format resolution in the config.']);
+    end
+
+    input_format = lower(strtrim(string(step_cfg.input_format)));
+    input_ext    = char(string(step_cfg.raw_input_extension));
+    raw_regex    = char(string(step_cfg.raw_input_regex));
+    bids_regex   = char(string(step_cfg.existing_bids_input_regex));
 
     % ---------------------------------------------------------------------
     % Resolve paths
@@ -98,91 +108,121 @@ try
     % ---------------------------------------------------------------------
     % Resolve EEG source files
     % ---------------------------------------------------------------------
-    if do_eeg
-        all_vhdr_files = dir(fullfile(char(string(raw_eeg_dir)), '*.vhdr'));
-        subject_vhdr_files = [];
+     if do_eeg
 
-        for k = 1:numel(all_vhdr_files)
-            tokens = regexp(all_vhdr_files(k).name, re_vhdr, 'tokens', 'once');
-            if isempty(tokens)
-                continue;
-            end
+    input_files = struct([]);
 
-            subj_from_file = sprintf('%03d', str2double(tokens{1}));
-            if strcmp(subj_from_file, subj_id)
-                subject_vhdr_files = [subject_vhdr_files; all_vhdr_files(k)]; %#ok<AGROW>
-            end
+    subject_dir = fullfile(char(string(raw_eeg_dir)), ...
+        ['sub-' subj_id]);
+
+    % Recursive subject-folder layout: source_eeg_root/sub-ID/...
+    if isfield(step_cfg, 'source_search_recursive') && ...
+            logical(step_cfg.source_search_recursive) && ...
+            exist(subject_dir, 'dir') == 7
+        input_files = dir(fullfile(subject_dir, '**', ['*' input_ext]));
+    end
+
+    % Legacy layout: files directly under source_eeg_root, with subject ID
+    % encoded in the filename, e.g. B_001.vhdr or B_001.bdf.
+    legacy_files = dir(fullfile( ...
+        char(string(raw_eeg_dir)), ['*' input_ext]));
+
+    for k = 1:numel(legacy_files)
+        filename_tokens = regexp( ...
+            legacy_files(k).name, raw_regex, 'tokens', 'once');
+
+        if isempty(filename_tokens)
+            continue;
         end
 
-        if isempty(subject_vhdr_files)
-            error('Step 01: no raw .vhdr files found for sub-%s in %s', subj_id, char(string(raw_eeg_dir)));
+        if strcmp(filename_tokens{1}, subj_id)
+            input_files = [input_files; legacy_files(k)]; %#ok<AGROW>
         end
+    end
 
-        [~, sort_ix] = sort({subject_vhdr_files.name});
-        subject_vhdr_files = subject_vhdr_files(sort_ix);
+    if isempty(input_files)
+        error('Step 01: no raw %s files found for sub-%s in %s', ...
+            input_ext, subj_id, char(string(raw_eeg_dir)));
+    end
+
+    % Remove duplicates in case a file was found by both search paths.
+    full_names = cellfun(@(folder, name) fullfile(folder, name), ...
+        {input_files.folder}, {input_files.name}, ...
+        'UniformOutput', false);
+    [~, unique_idx] = unique(full_names, 'stable');
+    input_files = input_files(unique_idx);
+
+    [~, sort_idx] = sort({input_files.name});
+    input_files = input_files(sort_idx);
 
     else
         if exist(eeg_dir, 'dir') ~= 7
             error('Step 01: do_eeg=false but BIDS eeg folder does not exist: %s', eeg_dir);
         end
-
-        subject_vhdr_files = dir(fullfile(eeg_dir, '*_eeg.vhdr'));
-
-        if isempty(subject_vhdr_files)
-            error('Step 01: do_eeg=false but no BIDS EEG headers found for sub-%s in %s', subj_id, eeg_dir);
+    
+        input_files = dir(fullfile(eeg_dir, ['*_eeg' input_ext]));
+    
+        if isempty(input_files)
+            error(['Step 01: do_eeg=false but no BIDS EEG files with extension ' ...
+                '%s found for sub-%s in %s'], ...
+                input_ext, subj_id, eeg_dir);
         end
     end
-
-    helpers.log_msg_default('Found %d EEG header file(s) for sub-%s.', numel(subject_vhdr_files), subj_id);
+    
+    helpers.log_msg_default('Found %d EEG file(s) for sub-%s.', ...
+        numel(input_files), subj_id);
 
     % ---------------------------------------------------------------------
     % Process each run / header
     % ---------------------------------------------------------------------
     n_processed = 0;
 
-    for k = 1:numel(subject_vhdr_files)
+    for k = 1:numel(input_files)
 
         run_label = '';
         run_tag = '';
         task_label_this_file = task_label;
-
         if do_eeg
-            src_vhdr = subject_vhdr_files(k).name;
-            tokens   = regexp(src_vhdr, re_vhdr, 'tokens', 'once');
+    src_name = input_files(k).name;
+    src_dir  = input_files(k).folder;
+    subj_num = subj_id;
 
-            if isempty(tokens)
-                continue;
-            end
+    tokens = regexp(src_name, raw_regex, 'tokens', 'once');
 
-            subj_num = sprintf('%03d', str2double(tokens{1}));
+    if isempty(tokens)
+        helpers.log_msg_default( ...
+            'WARNING: skipping raw EEG file with unexpected name: %s', src_name);
+        continue;
+    end
 
-            has_run = (numel(tokens) >= 2) && ~isempty(tokens{2});
-            if has_run
-                run_label = tokens{2};
-                run_tag   = ['_run-' run_label];
-            end
+    has_run = numel(tokens) >= 2 && ~isempty(tokens{2});
+    if has_run
+        run_label = tokens{2};
+        run_tag = ['_run-' run_label];
+    end
 
-            bids_base = sprintf('%s_%s_task-%s%s', sub_label, ses_label, task_label_this_file, run_tag);
+    bids_base = sprintf('%s_%s_task-%s%s', ...
+        sub_label, ses_label, task_label_this_file, run_tag);
 
-            helpers.ensure_dir(eeg_dir);
+    helpers.ensure_dir(eeg_dir);
+    [~, src_base_noext] = fileparts(src_name);
 
-            [~, src_base_noext] = fileparts(src_vhdr);
+    switch input_format
+        case "brainvision"
             src_vmrk = [src_base_noext '.vmrk'];
 
-            if exist(fullfile(char(string(raw_eeg_dir)), [src_base_noext '.eeg']), 'file') == 2
+            if exist(fullfile(src_dir, [src_base_noext '.eeg']), 'file') == 2
                 src_data = [src_base_noext '.eeg'];
-            elseif exist(fullfile(char(string(raw_eeg_dir)), [src_base_noext '.dat']), 'file') == 2
+            elseif exist(fullfile(src_dir, [src_base_noext '.dat']), 'file') == 2
                 src_data = [src_base_noext '.dat'];
             else
-                src_data = '';
+                error('Step 01: missing .eeg/.dat for %s in %s', ...
+                    src_name, src_dir);
             end
 
-            if exist(fullfile(char(string(raw_eeg_dir)), src_vmrk), 'file') ~= 2
-                error('Step 01: missing .vmrk for %s', src_vhdr);
-            end
-
-            if isempty(src_data)
-                error('Step 01: missing .eeg/.dat for %s', src_vhdr);
+            if exist(fullfile(src_dir, src_vmrk), 'file') ~= 2
+                error('Step 01: missing .vmrk for %s in %s', ...
+                    src_name, src_dir);
             end
 
             [~, ~, data_ext] = fileparts(src_data);
@@ -197,57 +237,82 @@ try
 
             helpers.log_msg_default( ...
                 'Copying BrainVision triplet for sub-%s: %s -> %s', ...
-                subj_id, src_vhdr, dst_vhdr_name);
+                subj_id, src_name, dst_vhdr_name);
 
-            copyfile(fullfile(char(string(raw_eeg_dir)), src_vhdr), dst_vhdr);
-            copyfile(fullfile(char(string(raw_eeg_dir)), src_vmrk), dst_vmrk);
-            copyfile(fullfile(char(string(raw_eeg_dir)), src_data), dst_data);
+            copyfile(fullfile(src_dir, src_name), dst_vhdr);
+            copyfile(fullfile(src_dir, src_vmrk), dst_vmrk);
+            copyfile(fullfile(src_dir, src_data), dst_data);
 
             rewrite_vhdr_links_impl(dst_vhdr, dst_data_name, dst_vmrk_name);
             rewrite_vmrk_links_impl(dst_vmrk, dst_data_name);
 
+        case "bdf"
+            dst_bdf_name = [bids_base '_eeg.bdf'];
+            dst_bdf = fullfile(eeg_dir, dst_bdf_name);
+
+            helpers.log_msg_default( ...
+                'Copying BDF file for sub-%s: %s -> %s', ...
+                subj_id, src_name, dst_bdf_name);
+
+            copyfile(fullfile(src_dir, src_name), dst_bdf);
+
+        otherwise
+            error('Step 01: unsupported input format "%s".', input_format);
+    end
+
             % -------------------------------------------------------------
             % Optional project-specific EEG-side log copy
+            % This belongs inside the do_eeg branch.
             % -------------------------------------------------------------
             if copy_sidecar_log_to_events
                 log_candidates = [ ...
-                    dir(fullfile(char(string(raw_eeg_dir)), sprintf('CF_%s*.log', subj_id))); ...
-                    dir(fullfile(char(string(raw_eeg_dir)), sprintf('CF_%s*.txt', subj_id))) ...
+                    dir(fullfile(char(string(raw_eeg_dir)), ...
+                        sprintf('CF_%s*.log', subj_id))); ...
+                    dir(fullfile(char(string(raw_eeg_dir)), ...
+                        sprintf('CF_%s*.txt', subj_id))) ...
                 ];
 
                 if ~isempty(log_candidates)
                     [~, newest_ix] = max([log_candidates.datenum]);
-                    src_log = fullfile(log_candidates(newest_ix).folder, log_candidates(newest_ix).name);
+                    src_log = fullfile( ...
+                        log_candidates(newest_ix).folder, ...
+                        log_candidates(newest_ix).name);
                     dst_log = fullfile(eeg_dir, [bids_base '_events.log']);
                     copyfile(src_log, dst_log);
                 else
-                    helpers.log_msg_default('WARNING: no project-specific CF sidecar log found for sub-%s', subj_id);
+                    helpers.log_msg_default( ...
+                        'WARNING: no project-specific CF sidecar log found for sub-%s', ...
+                        subj_id);
                 end
             end
 
         else
-            src_vhdr = subject_vhdr_files(k).name;
-            tokens = regexp(src_vhdr, re_bids_vhdr, 'tokens', 'once');
-
+           % do_eeg=false: inspect an already BIDS-formatted EEG file
+            src_name = input_files(k).name;
+            tokens = regexp(src_name, bids_regex, 'tokens', 'once');
+        
             if isempty(tokens)
-                helpers.log_msg_default('WARNING: skipping BIDS vhdr with unexpected name: %s', src_vhdr);
+                helpers.log_msg_default( ...
+                    'WARNING: skipping BIDS EEG file with unexpected name: %s', ...
+                    src_name);
                 continue;
             end
-
-            subj_num        = sprintf('%03d', str2double(tokens{1}));
-            ses_from_name   = tokens{2};
-            task_from_name  = tokens{3};
-
-            has_run = (numel(tokens) >= 4) && ~isempty(tokens{4});
+        
+            subj_num       = tokens{1};
+            ses_from_name  = tokens{2};
+            task_from_name = tokens{3};
+        
+            has_run = numel(tokens) >= 4 && ~isempty(tokens{4});
             if has_run
                 run_label = tokens{4};
-                run_tag   = ['_run-' run_label];
+                run_tag = ['_run-' run_label];
             end
-
+        
             task_label_this_file = task_from_name;
-            bids_base = sprintf('sub-%s_ses-%s_task-%s%s', subj_num, ses_from_name, task_from_name, run_tag);
+            bids_base = sprintf('sub-%s_ses-%s_task-%s%s', ...
+                subj_num, ses_from_name, task_from_name, run_tag);
         end
-
+            
         % -------------------------------------------------------------
         % Optional project-specific behavior copy
         % -------------------------------------------------------------
@@ -288,7 +353,12 @@ try
         % -------------------------------------------------------------
         % Optional EEGLAB BIDS export
         % -------------------------------------------------------------
-        if do_eeg && try_export_bids
+        if do_eeg && try_export_bids && input_format == "bdf"
+            helpers.log_msg_default( ...
+                'Step 01: pop_exportbids attempt skipped for BDF input.');
+        end
+
+        if do_eeg && try_export_bids && input_format == "brainvision"
             try
                 EEG = pop_loadbv(eeg_dir, [bids_base '_eeg.vhdr']);
                 EEG = eeg_checkset(EEG);
@@ -332,7 +402,7 @@ try
         fid = fopen(readme_path, 'w');
         if fid > 0
             fprintf(fid, 'BIDS dataset organized by eeg_prep01_bids_formatting.\n');
-            fprintf(fid, 'Raw BrainVision files were copied and renamed into BIDS structure.\n');
+            fprintf(fid, 'Raw EEG files were copied and renamed into BIDS structure.\n');
             if do_beh
                 fprintf(fid, 'Project-specific CF behavior files were copied into /beh when available.\n');
             else

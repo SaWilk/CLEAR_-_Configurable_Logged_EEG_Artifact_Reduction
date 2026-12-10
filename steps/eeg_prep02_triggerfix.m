@@ -48,6 +48,22 @@ try
         error('Step 02: triggerfix.rules is unsupported.');
     end
 
+    if ~isfield(cfg, 'prep_01') || ...
+        ~isfield(cfg.prep_01, 'input_format')
+    error('Step 02: cfg.prep_01.input_format is missing.');
+    end
+
+    input_format = lower(strtrim(string(cfg.prep_01.input_format)));
+    
+    switch input_format
+        case "brainvision"
+            input_ext = ".vhdr";
+        case "bdf"
+            input_ext = ".bdf";
+        otherwise
+            error('Step 02: unsupported input format "%s".', input_format);
+    end
+    
     overwrite_mode = helpers.resolve_overwrite_mode(cfg, step_cfg.overwrite_mode);
 
     % ---------------------------------------------------------------------
@@ -120,7 +136,7 @@ try
         
         if isfield(tf,'task_label'); step_cfg.task_label = string(tf.task_label); end
         if isfield(tf,'session_label'); step_cfg.session_label = string(tf.session_label); end
-        if isfield(tf,'input_vhdr_pattern'); step_cfg.input_vhdr_pattern = string(tf.input_vhdr_pattern); end
+        if isfield(tf, 'input_eeg_pattern'); step_cfg.input_eeg_pattern = string(tf.input_eeg_pattern); end
         
         if isfield(tf,'use_explicit_chanlist'); step_cfg.use_explicit_chanlist = logical(tf.use_explicit_chanlist); end
         if isfield(tf,'explicit_chanlist'); step_cfg.explicit_chanlist = tf.explicit_chanlist; end
@@ -228,29 +244,34 @@ try
     % ---------------------------------------------------------------------
     % Input discovery
     % ---------------------------------------------------------------------
-    if strlength(string(step_cfg.input_vhdr_pattern)) > 0
-        pattern = char(string(step_cfg.input_vhdr_pattern));
+    if isfield(step_cfg, 'input_eeg_pattern') && ...
+        strlength(string(step_cfg.input_eeg_pattern)) > 0
+    pattern = char(string(step_cfg.input_eeg_pattern));
     else
-        pattern = sprintf('sub-%s_ses-%s_task-%s*_eeg.vhdr', subj_id, session_label, task_label);
+        pattern = sprintf('sub-%s_ses-%s_task-%s*_eeg%s', ...
+            subj_id, session_label, task_label, char(input_ext));
+    end
+    
+    eeg_file_list = dir(fullfile(eeg_dir, pattern));
+    
+    if isempty(eeg_file_list)
+        error('Step 02: no BIDS EEG %s found for sub-%s in %s (pattern=%s)', ...
+            char(input_ext), subj_id, eeg_dir, pattern);
     end
 
-    vhdr_list = dir(fullfile(eeg_dir, pattern));
-    if isempty(vhdr_list)
-        error('Step 02: no BIDS EEG .vhdr found for sub-%s in %s (pattern=%s)', subj_id, eeg_dir, pattern);
-    end
+    [~, sort_ix] = sort({eeg_file_list.name});
+    eeg_file_list = eeg_file_list(sort_ix);
 
-    [~, sort_ix] = sort({vhdr_list.name});
-    vhdr_list = vhdr_list(sort_ix);
-
-    if numel(vhdr_list) > 1 && ~step_cfg.allow_multiple_runs
+    
+    if numel(eeg_file_list) > 1 && ~step_cfg.allow_multiple_runs
         switch string(step_cfg.multiple_vhdr_policy)
             case "error"
-                error('Step 02: found %d vhdr files but allow_multiple_runs=false.', numel(vhdr_list));
+                error('Step 02: found %d vhdr files but allow_multiple_runs=false.', numel(eeg_file_list));
             case "first"
-                vhdr_list = vhdr_list(1);
+                eeg_file_list = eeg_file_list(1);
             otherwise % most_recent
-                [~, ix] = max([vhdr_list.datenum]);
-                vhdr_list = vhdr_list(ix);
+                [~, ix] = max([eeg_file_list.datenum]);
+                eeg_file_list = eeg_file_list(ix);
         end
     end
 
@@ -377,10 +398,10 @@ try
     % =====================================================================
     % MAIN LOOP over vhdr
     % =====================================================================
-    for f = 1:numel(vhdr_list)
+    for f = 1:numel(eeg_file_list)
 
-        bids_vhdr = vhdr_list(f).name;
-        [~, bids_base] = fileparts(bids_vhdr);
+        bids_eeg_file = eeg_file_list(f).name;
+        [~, bids_base] = fileparts(bids_eeg_file);
 
         out_set_file = fullfile(paths.prep_02_out_dir, sprintf('%s_triggersfixed.set', bids_base));
         out_set_file_char = char(string(out_set_file)); % robust
@@ -406,15 +427,36 @@ try
             helpers.safe_delete_set(out_set_file_char);
         end
 
-        helpers.log_msg_default('Step 02: loading %s', bids_vhdr);
+        helpers.log_msg_default('Step 02: loading %s', bids_eeg_file);
 
-        if step_cfg.use_explicit_chanlist
-            EEG = pop_loadbv(eeg_dir, bids_vhdr, [], step_cfg.explicit_chanlist);
-        else
-            EEG = helpers.safe_load_bv(eeg_dir, bids_vhdr, helpers);
-        end
-        EEG = eeg_checkset(EEG);
-        EEG = helpers.normalize_event_types(EEG);
+        switch input_format
+        case "brainvision"
+            if step_cfg.use_explicit_chanlist
+                EEG = pop_loadbv(eeg_dir, bids_eeg_file, [], ...
+                    step_cfg.explicit_chanlist);
+            else
+                EEG = helpers.safe_load_bv(eeg_dir, bids_eeg_file, helpers);
+            end
+    
+        case "bdf"
+            if step_cfg.use_explicit_chanlist
+                error(['Step 02: use_explicit_chanlist is currently only ' ...
+                    'supported for BrainVision input. Disable it for BDF.']);
+            end
+    
+            if exist('pop_biosig', 'file') ~= 2
+                error(['Step 02: pop_biosig was not found. Add/load the ' ...
+                    'EEGLAB BIOSIG plugin to import BDF files.']);
+            end
+    
+            EEG = pop_biosig(fullfile(eeg_dir, bids_eeg_file));
+    
+        otherwise
+            error('Step 02: unsupported input format "%s".', input_format);
+    end
+
+EEG = eeg_checkset(EEG);
+EEG = helpers.normalize_event_types(EEG);
 
         %Saving original trigger sequence for conditional renaming
         raw_event_types = cell(1, numel(EEG.event));
@@ -1680,7 +1722,7 @@ step_cfg.multiple_vhdr_policy  = "most_recent";
 step_cfg.qc_out_dir            = "";
 step_cfg.task_label            = "task";
 step_cfg.session_label         = "01";
-step_cfg.input_vhdr_pattern    = "";
+step_cfg.input_eeg_pattern     = "";
 step_cfg.use_explicit_chanlist = false;
 step_cfg.explicit_chanlist     = 1:66;
 step_cfg.overwrite_mode        = "";
