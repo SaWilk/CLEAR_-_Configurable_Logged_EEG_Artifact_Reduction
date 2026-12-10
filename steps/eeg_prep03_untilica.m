@@ -91,6 +91,28 @@ else
 end
 helpers.ensure_dir(bad_chan_qc_dir);
 
+% Resolve raw EEG format for the BIDS fallback.
+if ~isfield(cfg, 'prep_01') || ...
+        ~isfield(cfg.prep_01, 'input_format')
+    error('prep03_untilica: cfg.prep_01.input_format is missing.');
+end
+
+input_format = lower(strtrim(string(cfg.prep_01.input_format)));
+
+if isfield(cfg.prep_01, 'raw_input_extension') && ...
+        strlength(string(cfg.prep_01.raw_input_extension)) > 0
+    input_ext = string(cfg.prep_01.raw_input_extension);
+else
+    switch input_format
+        case "brainvision"
+            input_ext = ".vhdr";
+        case "bdf"
+            input_ext = ".bdf";
+        otherwise
+            error('prep03_untilica: unsupported input format "%s".', input_format);
+    end
+end
+
 %% ========================================================================
 %  FIND INPUT
 % ========================================================================
@@ -114,20 +136,24 @@ if ~isempty(trigger_fixed_sets)
     run_base_name = erase(in_name, '_triggersfixed.set');
 
 else
-    [vhdr_dir, vhdr_name] = helpers.find_bids_vhdr(paths, subj_id, helpers);
+    [bids_eeg_dir, bids_eeg_name] = ...
+    helpers.find_bids_eeg(paths, subj_id, input_ext, helpers);
 
-    if isempty(vhdr_name)
-        msg = sprintf(['prep03_untilica: no input found. Neither *_triggersfixed.set in %s ' ...
-            'nor any *.vhdr in BIDS eeg folder for sub-%s.'], in_dir, subj_id);
-        helpers.log_msg_default('%s', msg);
-        step_out.message = msg;
-        return;
+    if isempty(bids_eeg_name)
+    msg = sprintf([ ...
+        'prep03_untilica: no input found. Neither *_triggersfixed.set in %s ' ...
+        'nor any BIDS EEG file with extension %s for sub-%s.'], ...
+        in_dir, char(input_ext), subj_id);
+
+    helpers.log_msg_default('%s', msg);
+    step_out.message = msg;
+    return;
     end
 
-    input_source = "bids_vhdr";
-    in_dir  = vhdr_dir;
-    in_name = vhdr_name;
-    run_base_name = regexprep(in_name, '\.vhdr$', '', 'ignorecase');
+  input_source = "bids_eeg";
+  in_dir  = bids_eeg_dir;
+  in_name = bids_eeg_name;
+  run_base_name = regexprep(in_name, '\.(vhdr|bdf)$', '', 'ignorecase');
 end
 
 step_out.run_base_name = run_base_name;
@@ -167,8 +193,8 @@ helpers.log_msg_default( ...
 % ========================================================================
 if input_source == "triggersfixed_set"
     EEG = helpers.safe_load_set(in_dir, in_name, helpers);
-elseif input_source == "bids_vhdr"
-    EEG = helpers.safe_load_bv(in_dir, in_name, helpers);
+elseif input_source == "bids_eeg"
+    EEG = eeg_load_raw(fullfile(in_dir, in_name));
 else
     error('prep03_untilica: internal error: unknown input_source=%s', char(input_source));
 end
