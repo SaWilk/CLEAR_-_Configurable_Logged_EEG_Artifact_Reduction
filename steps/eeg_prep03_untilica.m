@@ -182,9 +182,13 @@ EEG = helpers.append_eeg_comment(EEG, sprintf('prep03_untilica: input=%s', fullf
 %% ========================================================================
 %  CHANNEL TYPES
 % ========================================================================
-EEG = helpers.ensure_channel_types(EEG, step_cfg);
+EEG = helpers.ensure_channel_types(EEG, step_cfg, helpers);
 
 [eeg_idx, eog_idx, aux_idx] = helpers.get_channel_indices_by_type(EEG);
+if isempty(eeg_idx)
+    error('prep03_untilica:NoEEGChannels', ...
+        'No channels were identified as EEG. Check the channel log and cfg.prep_03.eeg_channel_labels.');
+end
 
 EEG = helpers.append_eeg_comment(EEG, sprintf( ...
     'prep03_untilica: channel counts EEG=%d | EOG=%d | AUX=%d', ...
@@ -618,18 +622,9 @@ switch char(badchan_method)
             bad_idx = sort(unique(dead_eeg_idx(:)));
         else
             try
-                [~, idx_prob] = pop_rejchan(EEG, 'elec', eeg_idx, ...
-                    'threshold', step_cfg.pop_rejchan_z_threshold, ...
-                    'norm', 'on', 'measure', 'prob');
-
-                [~, idx_kurt] = pop_rejchan(EEG, 'elec', eeg_idx, ...
-                    'threshold', step_cfg.pop_rejchan_z_threshold, ...
-                    'norm', 'on', 'measure', 'kurt');
-
-                [~, idx_spec] = pop_rejchan(EEG, 'elec', eeg_idx, ...
-                    'threshold', step_cfg.pop_rejchan_z_threshold, ...
-                    'norm', 'on', 'measure', 'spec', ...
-                    'freqrange', step_cfg.pop_rejchan_freqrange_hz);
+                [idx_prob, idx_kurt, idx_spec] = helpers.detect_bad_channels_pop_rejchan( ...
+                    EEG, eeg_idx, step_cfg.pop_rejchan_z_threshold, ...
+                    step_cfg.pop_rejchan_freqrange_hz);
 
                 bad_idx = sort(unique([ ...
                     idx_prob(:); ...
@@ -637,9 +632,6 @@ switch char(badchan_method)
                     idx_spec(:); ...
                     dead_eeg_idx(:) ...
                     ]));
-
-                bad_idx = intersect(bad_idx, eeg_idx);
-                bad_idx = setdiff(bad_idx, eog_idx);
 
             catch me
                 badchan_backend_status = "pop_rejchan_failed_flat_only";
@@ -689,6 +681,34 @@ end
 EEG.chaninfo.bad = bad_labels;
 
 %% ========================================================================
+%  INTERPOLATE BAD EEG CHANNELS BEFORE ICA
+% ========================================================================
+interpolated_idx = [];
+donor_idx = [];
+if step_cfg.interpolate_bad_channels_before_ica && ~isempty(bad_idx)
+    [EEG, interpolated_idx, donor_idx] = helpers.interpolate_eeg_channels( ...
+        EEG, bad_idx, step_cfg.interp_method);
+    skipped_idx = setdiff(bad_idx, interpolated_idx);
+    if ~isempty(skipped_idx)
+        helpers.log_msg_default( ...
+            'prep03_untilica: WARNING interpolation skipped for %s (missing locations or no located EEG donors).', ...
+            strjoin({EEG.chanlocs(skipped_idx).labels}, ', '));
+    end
+    if ~isempty(interpolated_idx)
+        EEG = eeg_checkset(EEG);
+        message = sprintf('prep03_untilica: interpolated %s using %d EEG sources (%s)', ...
+            strjoin({EEG.chanlocs(interpolated_idx).labels}, ', '), ...
+            numel(donor_idx), step_cfg.interp_method);
+        helpers.log_msg_default('%s', message);
+        EEG = helpers.append_eeg_comment(EEG, message);
+    end
+end
+EEG.etc.interpolated_channel_indices = interpolated_idx;
+EEG.etc.interpolated_channel_labels = {EEG.chanlocs(interpolated_idx).labels};
+EEG.etc.interpolation_source_labels = {EEG.chanlocs(donor_idx).labels};
+EEG.etc.interpolation_method = step_cfg.interp_method;
+
+%% ========================================================================
 %  BAD-CHANNEL QC TABLE
 % ========================================================================
 badchan_reason_indices = struct();
@@ -725,40 +745,6 @@ catch qc_me
 end
 
 %% ========================================================================
-%  INTERPOLATE BAD CHANNELS BEFORE ICA
-% ========================================================================
-if step_cfg.interpolate_bad_channels_before_ica && ~isempty(bad_idx)
-    EEG = helpers.append_eeg_comment(EEG, sprintf( ...
-        'prep03_untilica: interpolate BEFORE ICA (%s): %s', ...
-        step_cfg.interp_method, strjoin(bad_labels, ', ')));
-
-    EEG = pop_interp(EEG, bad_idx, step_cfg.interp_method);
-    EEG = eeg_checkset(EEG);
-
-    [eeg_idx, eog_idx, aux_idx] = helpers.get_channel_indices_by_type(EEG);
-
-    helpers.log_msg_default( ...
-        'prep03_untilica: AFTER interpolation channel counts EEG=%d | EOG=%d | AUX=%d', ...
-        numel(eeg_idx), numel(eog_idx), numel(aux_idx));
-
-    EEG = helpers.append_eeg_comment(EEG, sprintf( ...
-        'prep03_untilica: AFTER interpolation channel counts EEG=%d | EOG=%d | AUX=%d', ...
-        numel(eeg_idx), numel(eog_idx), numel(aux_idx)));
-
-    if ~isfield(EEG, 'etc') || isempty(EEG.etc)
-        EEG.etc = struct();
-    end
-    EEG.etc.interpolated_channel_indices = bad_idx;
-    EEG.etc.interpolated_channel_labels  = bad_labels;
-else
-    if ~isfield(EEG, 'etc') || isempty(EEG.etc)
-        EEG.etc = struct();
-    end
-    EEG.etc.interpolated_channel_indices = [];
-    EEG.etc.interpolated_channel_labels  = {};
-end
-
-%% ========================================================================
 %  OPTIONAL DEBUG SAVE: AFTER BAD CHANNEL REJECTION / INTERPOLATION
 % ========================================================================
 if step_cfg.save_intermediate_steps && step_cfg.save_intermediate_after_bad_channel_rejection
@@ -775,13 +761,15 @@ end
 %% ========================================================================
 %  REREFERENCE
 % ========================================================================
-EEG = helpers.apply_reference_mode(EEG, step_cfg, helpers, 'prep03_untilica');
+[EEG, average_reference_indices] = ...
+    helpers.apply_reference_mode(EEG, step_cfg, helpers, 'prep03_untilica');
 
 if ~isfield(EEG, 'etc') || isempty(EEG.etc)
     EEG.etc = struct();
 end
 
 EEG.etc.prep03_reference_mode = char(string(step_cfg.reference_mode));
+EEG.etc.prep03_avg_reference_channel_labels = {EEG.chanlocs(average_reference_indices).labels};
 
 %% ========================================================================
 %  OPTIONAL DEBUG SAVE: AFTER REREFERENCE
@@ -799,31 +787,36 @@ end
 
 
 %% ========================================================================
-%  LINE NOISE (EEG + EOG ONLY)
+%  LINE NOISE
 % ========================================================================
 [eeg_idx, eog_idx, ~] = helpers.get_channel_indices_by_type(EEG);
-filter_idx = sort(unique([eeg_idx(:); eog_idx(:)]));
+filter_idx = sort([eeg_idx; eog_idx]);
+line_noise_method = lower(strtrim(string(step_cfg.line_noise_method)));
+eeg_line_noise_applied = false;
+eog_line_noise_applied = false;
 
-if isempty(filter_idx) % messages might need to be passed to prep03 script, not written here
-    filter_idx = EEG.chanlocs;
-    helpers.log_msg_default('prep03_untilica: WARNING channel indices not available, continuing with all channels.');
-end
-
-line_noise_applied = false;
-
-if string(step_cfg.line_noise_method) ~= "none"
+if ~ismember(line_noise_method, ["off", "none"])
     plugin_path = fullfile(cfg.toolboxes.("path_eeglab_"+cfg.env.mode), 'plugins');
 
-    [EEG, line_noise_applied, line_noise_log] = helpers.remove_line_noise_from_subset(EEG, filter_idx, step_cfg, plugin_path, helpers);
-    if ~line_noise_applied
-        helpers.log_msg_default('prep03_untilica: WARNING line noise removal incomplete or failed.');
+    % Zapline estimates a spatial filter from its input channels. Explicit
+    % CleanLine requests can also process EOG in a separate call.
+    [EEG, eeg_line_noise_applied] = helpers.remove_line_noise_from_subset( ...
+        EEG, eeg_idx, step_cfg, plugin_path, helpers);
+    if contains(line_noise_method, "clean") && ~isempty(eog_idx)
+        [EEG, eog_line_noise_applied] = helpers.remove_line_noise_from_subset( ...
+            EEG, eog_idx, step_cfg, plugin_path, helpers);
+    end
+    if ~eeg_line_noise_applied
+        helpers.log_msg_default('prep03_untilica: WARNING line noise removal for EEG incomplete or failed.');
     end
 end
 
-EEG = helpers.append_eeg_comment(EEG, sprintf( ...
-    'prep03_untilica: line noise method=%s applied=%d freqs=%s', ...
-    string(step_cfg.line_noise_method), line_noise_applied, ...
-    mat2str(step_cfg.line_noise_frequencies_hz)));
+message = sprintf('prep03_untilica: line noise method=%s | EEG applied=%d | EOG applied=%d | freqs=%s', ...
+    char(line_noise_method), eeg_line_noise_applied, eog_line_noise_applied, ...
+    mat2str(step_cfg.line_noise_frequencies_hz));
+helpers.log_msg_default('%s', message);
+EEG = helpers.append_eeg_comment(EEG, message);
+EEG.etc.prep03_line_noise_applied = eeg_line_noise_applied || eog_line_noise_applied;
 
 EEG = helpers.apply_filter_to_subset_only(EEG, filter_idx, ...
     [], step_cfg.lowpass_hz, 'prep03_untilica low-pass');

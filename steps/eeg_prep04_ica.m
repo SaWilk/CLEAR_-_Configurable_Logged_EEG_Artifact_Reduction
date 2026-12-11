@@ -48,6 +48,7 @@ step_cfg.interrupt_ica        = 'off';
 
 % Rank logic
 step_cfg.use_pca_rank_if_interpolated = true;
+step_cfg.rank_eig_threshold = 1e-7;
 
 % AMICA guard on Windows
 step_cfg.amica_require_no_spaces_on_windows = true;
@@ -99,6 +100,8 @@ ica_method = lower(string(step_cfg.ica_method));
 if ~ismember(ica_method, ["runica","amica"])
     error('prep04_ica: unsupported cfg.prep_04.ica_method: %s', char(ica_method));
 end
+validateattributes(step_cfg.rank_eig_threshold, {'numeric'}, ...
+    {'scalar', 'real', 'finite', 'nonnegative'}, mfilename, 'cfg.prep_04.rank_eig_threshold');
 
 if ica_method == "amica"
     helpers.validate_amica_config(step_cfg);
@@ -239,29 +242,22 @@ for fi = 1:numel(run_inventory.matched_run_bases)
         error('prep04_ica: channel label/order mismatch between preica and forica for %s.', run_base_c);
     end
 
-        %% --------------------------------------------------------------------
+    %% --------------------------------------------------------------------
     %  ICA CHANNEL SELECTION
     % ---------------------------------------------------------------------
     ica_channel_scope = lower(strtrim(string(step_cfg.ica_channel_scope)));
 
-    if isfield(ica_prep_eeg, 'chanlocs') && ...
-            ~isempty(ica_prep_eeg.chanlocs) && ...
-            isfield(ica_prep_eeg.chanlocs, 'type')
-
-        chan_types = lower(strtrim(string({ica_prep_eeg.chanlocs.type})));
-    else
-        chan_types = repmat("eeg", 1, ica_prep_eeg.nbchan);
-    end
+    [idx_eeg, idx_eog, ~] = helpers.get_channel_indices_by_type(ica_prep_eeg);
 
     switch ica_channel_scope
         case "all"
             ica_chan_idx = 1:ica_prep_eeg.nbchan;
 
         case "eeg"
-            ica_chan_idx = find(chan_types == "eeg");
+            ica_chan_idx = idx_eeg(:)';
 
         case "eeg_eog"
-            ica_chan_idx = find(chan_types == "eeg" | chan_types == "eog");
+            ica_chan_idx = sort([idx_eeg; idx_eog])';
 
         otherwise
             error('prep04_ica: unsupported cfg.prep_04.ica_channel_scope: %s', ...
@@ -288,51 +284,32 @@ for fi = 1:numel(run_inventory.matched_run_bases)
     %% --------------------------------------------------------------------
     %  RANK-SAFE PCA LOGIC
     % ---------------------------------------------------------------------
-    interpolated_count = 0;
-
-    if isfield(preica_eeg, 'etc') && isfield(preica_eeg.etc, 'interpolated_channel_indices') && ...
-            ~isempty(preica_eeg.etc.interpolated_channel_indices)
-        interpolated_count = numel(preica_eeg.etc.interpolated_channel_indices);
-    elseif isfield(preica_eeg, 'chaninfo') && isfield(preica_eeg.chaninfo, 'bad') && ...
-            ~isempty(preica_eeg.chaninfo.bad)
-        interpolated_count = numel(preica_eeg.chaninfo.bad);
-    end
-
     X = double(reshape(ica_train_eeg.data, ...
         ica_train_eeg.nbchan, ...
         ica_train_eeg.pnts * ica_train_eeg.trials));
 
-    rank_forica = helpers.compute_data_rank_svd(X);
+    % Sven Hoffmann's getrank uses the smaller of the SVD and covariance
+    % estimates. The structural limit uses the saved preprocessing history.
+    [rank_svd, covariance_eigenvalues] = helpers.compute_data_rank_svd(X);
+    rank_eigenvalues = nnz(covariance_eigenvalues > step_cfg.rank_eig_threshold);
+    [rank_limit, interpolated_count] = helpers.ica_rank_limit(ica_prep_eeg, ica_chan_idx);
+    rank_forica = min([rank_svd, rank_eigenvalues, rank_limit]);
+    helpers.log_msg_default( ...
+        ['prep04_ica: %s | %s | rank: channels=%d interpolated=%d SVD=%d ' ...
+         'covariance=%d (threshold=%g) structural_limit=%d estimate=%d'], ...
+        subj_label, run_base_c, ica_train_eeg.nbchan, interpolated_count, ...
+        rank_svd, rank_eigenvalues, step_cfg.rank_eig_threshold, rank_limit, rank_forica);
 
-    use_pca  = false;
+    if rank_forica < 1
+        error('prep04_ica:InvalidTrainingRank', ...
+            'No usable ICA dimensions for %s. Check the Step-03 training data and eigenvalue threshold.', ...
+            run_base_c);
+    end
+
+    use_pca = step_cfg.use_pca_rank_if_interpolated && rank_forica < ica_train_eeg.nbchan;
     pca_rank = [];
-
-    if isfield(step_cfg, 'use_pca_rank_if_interpolated') && step_cfg.use_pca_rank_if_interpolated
-        if rank_forica < ica_train_eeg.nbchan
-            use_pca  = true;
-            pca_rank = max(rank_forica, 1);
-
-            ica_prep_eeg = helpers.append_eeg_comment(ica_prep_eeg, sprintf( ...
-                ['prep04_ica: rank-safe PCA: nbchan=%d rank(forica)=%d ' ...
-                 'interpolated_count(preica)=%d => pca_rank=%d'], ...
-                ica_train_eeg.nbchan, rank_forica, interpolated_count, pca_rank));
-
-            helpers.log_msg_default( ...
-                ['prep04_ica: %s | %s | rank-safe PCA: nbchan=%d rank(forica)=%d ' ...
-                 'interpolated_count(preica)=%d => pca_rank=%d'], ...
-                subj_label, run_base_c, ica_train_eeg.nbchan, rank_forica, interpolated_count, pca_rank);
-        else
-            ica_prep_eeg = helpers.append_eeg_comment(ica_prep_eeg, sprintf( ...
-                'prep04_ica: rank-safe PCA: nbchan=%d rank(forica)=%d => no explicit PCA dimension', ...
-                ica_train_eeg.nbchan, rank_forica));
-
-            helpers.log_msg_default( ...
-                'prep04_ica: %s | %s | rank-safe PCA: nbchan=%d rank(forica)=%d => no explicit PCA dimension', ...
-                subj_label, run_base_c, ica_train_eeg.nbchan, rank_forica);
-        end
-    else
-        ica_prep_eeg = helpers.append_eeg_comment(ica_prep_eeg, ...
-            'prep04_ica: rank-safe PCA disabled by config');
+    if use_pca
+        pca_rank = rank_forica;
     end
 
     %% --------------------------------------------------------------------
@@ -345,15 +322,8 @@ for fi = 1:numel(run_inventory.matched_run_bases)
     switch ica_method
 
         case "amica"
-            x = double(reshape(ica_train_eeg.data, ...
-                ica_train_eeg.nbchan, ...
-                ica_train_eeg.pnts * ica_train_eeg.trials));
-
-            if use_pca
-                pcakeep = pca_rank;
-            else
-                pcakeep = max(rank_forica, 1);
-            end
+            x = X;
+            pcakeep = rank_forica;
 
             amica_tmp_dir = string(helpers.make_unique_amica_tmpdir(step_cfg, subj_label, run_base_c));
             helpers.log_msg_default( ...
@@ -581,6 +551,10 @@ for fi = 1:numel(run_inventory.matched_run_bases)
     preica_eeg.etc.prep04_ica.interpolated_count = interpolated_count;
     preica_eeg.etc.prep04_ica.rank_forica        = rank_forica;
     preica_eeg.etc.prep04_ica.rank_used          = ica_rank_used;
+    preica_eeg.etc.prep04_ica.rank_svd           = rank_svd;
+    preica_eeg.etc.prep04_ica.rank_eigenvalues   = rank_eigenvalues;
+    preica_eeg.etc.prep04_ica.rank_eig_threshold = step_cfg.rank_eig_threshold;
+    preica_eeg.etc.prep04_ica.rank_limit         = rank_limit;
     preica_eeg.etc.prep04_ica.ica_channel_scope   = char(ica_channel_scope);
     preica_eeg.etc.prep04_ica.ica_channel_indices = ica_chan_idx;
     preica_eeg.etc.prep04_ica.ica_channel_labels  = {preica_eeg.chanlocs(ica_chan_idx).labels};
