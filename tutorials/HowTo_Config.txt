@@ -132,21 +132,28 @@ running the batch.
 ------------------------------
 STEP 03: UNTIL ICA --> main preprocessing step: filters, detects and interpolates bad channels in preparation for ICA
 - set start/stop trigger names, if data is to be cropped (not done by default)
-- make sure that your AUX/EOG channel labels are listed correctly (though not case-sensitive), otherwise they might be interpreted as EEG data, which will mess up your ICA
+- Channel types are set after loading. Explicit EEG, EOG and AUX label lists
+  override imported types. Missing types are inferred from standard EEG
+  names and common auxiliary names. Check the log for unrecognized labels,
+  which default to AUX. Add nonstandard scalp labels to eeg_channel_labels.
+  Use startle_channel_labels for a channel such as IO2 that records startle EMG.
 - high-/lowpass filter Settings are highly dependent on your Research Question and Analysis Parameters, e.g. ERP vs. time-frequency, etc.; therefore our defaults are not prescriptive
 
 Defaults:
 - downsampling frequency: 250Hz, Note: Sampling rate needs to be at least 4 times the low-pass filter cutoff frequency, otherwise aliasing can occur
 - Highpass filter: 0.1Hz
 - Lowpass filter: 40Hz
-- automatic bad-channel detection via clean_rawdata (channel correlation threshold 0.80), plus separate flat-channel detection (≥10% cumulative flat signal); spherical interpolation of bad EEG channels and removal of dead/invalid auxiliary channels
-- line-noise removal via Zapline-plus (with optional CleanLine fallback)
+- automatic bad-channel detection via clean_rawdata (channel correlation threshold 0.80), plus separate flat-channel detection (≥10% cumulative flat signal); spherical interpolation from good scalp EEG channels and removal of dead/invalid auxiliary channels
+- EEG line-noise removal via Zapline-plus (optional CleanLine fallback). An explicit CleanLine setting processes EOG separately.
 - epoch rejection via ERPLab: exclude voltage over 300uV, sample-to-sample voltage jumps over 75, flatlines (within 0.5uV) of over 200ms
 
 ------------------------------
 STEP 04: ICA
 - choose between RUNICA and AMICA
 - configure ICA channels, rank handling, and AMICA settings if applicable
+- the rank log records SVD, covariance and the limit supported by the saved
+  interpolation and reference history. rank_eig_threshold uses the squared
+  data units. The default 1e-7 assumes EEG amplitudes in microvolts.
 
 ------------------------------
 STEP 05: AFTER ICA / ICLABEL
