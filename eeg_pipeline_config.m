@@ -36,7 +36,7 @@ helpers = eeg_pipeline_helpers(bootstrap_log);
 %   source_beh_root   = optional project-specific raw behavior/log files
 %   bids_root         = BIDS-formatted raw dataset
 %                       -> output of Step 01
-%                       -> input of Steps 02-06
+%                       -> input of Step 02 (or Step 03 if Step 02 is skipped)
 %   derivatives_root  = preprocessing outputs from Steps 02-06
 % =========================================================================
 
@@ -492,7 +492,7 @@ cfg.paradigms.myParadigm.triggerfix.enable_first_match_replacements = false; %tr
 
 % Use match_code_key / replace_code_key to refer to entries in raw_triggers.
 cfg.paradigms.myParadigm.triggerfix.first_match_replacements = {
-    struct('match_code'," ", 'replace_code'," ",    'max_replacements',1),
+    struct('match_code'," ", 'replace_code'," ",    'max_replacements',1);
     struct('match_code'," ", 'replace_code'," ",'max_replacements',1)
 };
 
@@ -568,7 +568,7 @@ cfg.prep_03.crop_start_marker = 'S 91';
 cfg.prep_03.crop_end_marker   = 'S 97';
 
 cfg.prep_03.crop_start_marker_occurrence = "first";
-cfg.prep_03.crop_end_marker_occurrence   = "first";
+cfg.prep_03.crop_end_marker_occurrence   = "first"; % ignored when crop_end_marker = "last_sample"
 
 % Additional seconds to keep [before start, after end].
 % The window is limited to the available recording.
@@ -632,8 +632,9 @@ cfg.prep_03.break_last_marker = {};
 
 % This means:
 %   - exactly 360 trial markers must be present
-%   - all 5 expected block boundaries must have sufficient temporal gaps
-%   - trial-end markers must be present for those boundaries
+%   - only gaps at the 5 expected block boundaries are considered
+%   - only gaps >= break_min_gap_sec are removed
+%   - trial-end markers must be present for the selected breaks
 cfg.prep_03.break_expected_n_blocks = [];
 cfg.prep_03.break_trials_per_block  = [];
 
@@ -684,12 +685,20 @@ cfg.prep_03.break_on_validation_fail = "skip";
 cfg.prep_03.write_break_cropping_qc = false;
 
 % -------------------------------------------------------------------------
-% IMPORTANT make sure these include your channel labels for AUX/EOG, otherwise channels will be included as EEG in ICA
+% Channel types, assigned immediately after loading the dataset.
+% Configured labels override imported types. Missing types are inferred
+% from channel names, including the EEGLAB standard montage labels.
+% Unknown labels default to AUX and are listed in the log.
+% IO1, IO2, LO1 and LO2 are recognized as ocular aliases when untyped.
 % -------------------------------------------------------------------------
-cfg.prep_03.eog_channel_labels     = {'IO1','IO2','LO1','LO2'}; % ocular channels (detecting eye movements/blinks)
-cfg.prep_03.scr_channel_labels     = {'EDA', 'SCR', 'GSR_MR_100_xx'}; % skin conductance response channels
-cfg.prep_03.startle_channel_labels = {'Startle'}; % Startle response channels
-cfg.prep_03.ekg_channel_labels     = {'ECG', 'EKG'}; % Heart rate channels
+cfg.prep_03.auto_detect_channel_types = true;
+cfg.prep_03.unrecognized_channel_type = "AUX"; % "AUX" | "EEG"
+cfg.prep_03.eeg_channel_labels     = {}; % e.g. {'E1','E2'} for nonstandard scalp EEG labels
+cfg.prep_03.eog_channel_labels     = {};
+cfg.prep_03.aux_channel_labels     = {};
+cfg.prep_03.scr_channel_labels     = {};
+cfg.prep_03.startle_channel_labels = {}; % e.g. {'IO2'} if it records startle EMG
+cfg.prep_03.ekg_channel_labels     = {};
 
 cfg.prep_03.downsample_hz = 250; % downsample frequency
 
@@ -697,6 +706,12 @@ cfg.prep_03.downsample_hz = 250; % downsample frequency
 % Filter settings
 % -------------------------------------------------------------------------
 cfg.prep_03.highpass_hz          = 0.1; % set lower if you are interested in low-frequency components
+% recommendation: if the highpass filter is set below 0.1, strong drift might remain in the data. 
+% this can lead to an unexpected high number of rejected epochs
+% make sure to increase the ptp epoch rejection threshold (deviation from
+% zero still considered acceptable) and/or make the iclabel thresholds more
+% aggressive to ensure small artifacts do not cause epoch rejection as they
+% might trigger rejection more easily when they ride on top of a drift
 cfg.prep_03.lowpass_hz           = 40; % set higher if you are interested in higher frequencies
 cfg.prep_03.ica_prep_highpass_hz = 1; % only for the ica training set; leave if possible as ICA is sensitive towards slow drifts
 
@@ -724,7 +739,7 @@ cfg.prep_03.clean_rawdata_channel_corr_threshold = 0.80;
 cfg.prep_03.pop_rejchan_z_threshold  = 2.5;
 cfg.prep_03.pop_rejchan_freqrange_hz = [1, cfg.prep_03.lowpass_hz + 10];
 
-% Applied to final bad EEG channel list
+% Interpolate bad EEG channels using only good scalp EEG channels as sources.
 cfg.prep_03.interpolate_bad_channels_before_ica = true;
 cfg.prep_03.interp_method = 'spherical';
 
@@ -760,12 +775,13 @@ cfg.prep_03.intermediate_savemode = 'twofiles';
 % Keep cfg.prep_06.reference_mode = "keep" unless you intentionally want a
 % second rereference during epoching.
 cfg.prep_03.reference_mode            = "avg";  % "keep" | "avg" | "mastoid"
-cfg.prep_03.reference_exclude_non_eeg = true;   % do not rereference EOG/SCR/Startle/EKG
+cfg.prep_03.reference_exclude_non_eeg = true;   % EEG and any explicitly named mastoid references
 cfg.prep_03.mastoid_channel_labels    = {'T9','T10'};
 
 % -------------------------------------------------------------------------
 % Line Noise Filtering
 % -------------------------------------------------------------------------
+% Zapline runs on EEG. An explicit CleanLine setting processes EOG separately.
 
 cfg.prep_03.line_noise_method         = "zapline"; % "zapline" | "pop_cleanline" | "notch" | "off"
 cfg.prep_03.line_noise_frequencies_hz = [50 100]; % in europe, set to [60 120] in US
@@ -786,10 +802,13 @@ cfg.prep_03.pop_cleanline_computepower      = 0;
 cfg.prep_03.pop_cleanline_verbose           = false;
 
 cfg.prep_03.ica_prep_epoch_rejection_method = "erplab"; % "erplab" | "faster_ptp" | "mad_variance" | "none"
+
 % ERPLAB ICA-prep rejection.
 % Same criteria as final Step 06 rejection, but more lenient:
-%   final:     +/-200 uV, 50 uV step, 100 ms flatline
+%   final:     +/-100 uV, 50 uV step, 100 ms flatline
 %   ICA-prep:  +/-300 uV, 75 uV step, 200 ms flatline
+%   Note: flatline rejection is disabled by default in both steps.
+
 cfg.prep_03.ica_prep_erplab_epoch_rejection = struct();
 
 % Check only EEG channels, not EOG/SCR/Startle/EKG.
@@ -859,7 +878,11 @@ cfg.prep_04 = struct();
 cfg.prep_04.ica_method                   = "runica"; % "runica" | "amica"
 cfg.prep_04.use_extended_infomax         = true;
 cfg.prep_04.interrupt_ica                = 'off';
+% Pass CLEAR's estimated rank to RunICA when it is below the channel count.
+% AMICA always uses CLEAR's estimate. The eigenvalue threshold uses squared
+% EEG data units (normally uV^2). Set it to 0 for SVD without this threshold.
 cfg.prep_04.use_pca_rank_if_interpolated = true;
+cfg.prep_04.rank_eig_threshold          = 1e-7;
 cfg.prep_04.amica_require_no_spaces_on_windows = true;
 cfg.prep_04.ica_channel_scope = "eeg_eog";
 % Step 04 derives the task filter from cfg.bids.task_label and requires an
@@ -976,10 +999,9 @@ cfg.prep_06.overwrite_mode = "";
 % -------------------------------------------------------------------------
 % Saving
 % -------------------------------------------------------------------------
-cfg.prep_06.save_final_only         = true; % save only one file per step
-cfg.prep_06.save_intermediate_steps = false; % save output files after each 
-% preprocessing sub-step (not fully implemented yet; if you require this please 
-% contact saskia.wilken@uni-hamburg.de)
+cfg.prep_06.save_final_only         = true;  % save final datasets only
+cfg.prep_06.save_intermediate_steps = false; % save intermediate datasets after
+% preprocessing stages if save_final_only = false
 
 % -------------------------------------------------------------------------
 % Referencing in Step 06
