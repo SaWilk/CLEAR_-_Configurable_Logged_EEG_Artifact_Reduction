@@ -54,7 +54,7 @@ cfg.qc.table_delimiter = ';';
 % -------------------------------------------------------------------------
 cfg.pipeline = struct();
 cfg.pipeline.name        = " "; % set recognizable name: project name used in cfg and logsheader
-cfg.pipeline.step_prefix = " ";                % step 02-06 function prefix, needed to find step-functions. Keep as "eeg" unless you have a good reason to change it.
+cfg.pipeline.step_prefix = "eeg"; % step 02-06 function prefix, needed to find step-functions. Keep as "eeg" unless you have a good reason to change it.
 
 cfg.constants = struct();
 cfg.constants.log_prefix_master = " "; % master log filename prefix
@@ -62,7 +62,7 @@ cfg.constants.log_prefix_master = " "; % master log filename prefix
 cfg.bids = struct();
 cfg.bids.dataset_folder_name = " ";   % BIDS dataset folder name (if you have multiple datasets in the same raw folder)
 cfg.bids.task_label          = " ";   % BIDS task label of EEG dataset
-cfg.bids.session_label       = " ";         % BIDS session label
+cfg.bids.session_label       = " ";   % BIDS session label
 
 
 % -------------------------------------------------------------------------
@@ -84,7 +84,7 @@ cfg.paths.profile_paths = struct();
 
 % Load local paths from separate file eeg_pipeline_local_paths.m; 
 % adjust local and HPC paths to data there
-cfg.paths.profile_paths = eeg_pipeline_local_paths();
+cfg.paths.profile_paths = eeg_pipeline_local_paths_from_txt();
 
 % only set these if paths deviate but you do not want to change the profile
 cfg.paths.bids_root_override        = "";
@@ -97,7 +97,7 @@ cfg.paths.source_beh_root_override  = "";
 % =========================================================================
 cfg.toolboxes = struct();
 
-local_paths = eeg_pipeline_local_paths();   %% Load local paths from separate file eeg_pipeline_local_paths.m; 
+local_paths = eeg_pipeline_local_paths_from_txt();   %% Load local paths from separate file eeg_pipeline_local_paths.m; 
 % adjust local and HPC paths for toolboxes there (EEGLab, FASTER, ERPLab)
 
 cfg.toolboxes.path_eeglab_pc     = string(local_paths.toolboxes.eeglab_pc);
@@ -247,16 +247,16 @@ end
 % SUBJECTS
 % =========================================================================
 cfg.subjects = struct();
-cfg.subjects.list   = []; % explicit subject list, e.g. {'211','212'}, leave 
+cfg.subjects.list   = {}; % explicit subject list, e.g. {'211','212'}, leave 
 % empty to autodetect from source_eeg_root using cfg.constants.valid_sub_id_regex
-cfg.subjects.min_id = []; % process all subjects with a higher ID than...
+cfg.subjects.min_id = {}; % process all subjects with a higher ID than...
 % numeric/string ID, no lower cutoff if left empty 
 
 % =========================================================================
 % PARALLEL
 % =========================================================================
 cfg.parallel = struct();
-cfg.parallel.enable         = true;   % allow parallel execution
+cfg.parallel.enable         = false;   % allow parallel execution
 cfg.parallel.force_workers  = 20;     % explicit worker count, to keep peace with IT admins. If left empty, will use all available cores.
 % for automatic determination (recommended)
 
@@ -265,7 +265,7 @@ cfg.parallel.force_workers  = 20;     % explicit worker count, to keep peace wit
 % =========================================================================
 cfg.steps = struct();
 
-cfg.steps.enable_downstream_rerun = true; % if true, sets all downstream steps 
+cfg.steps.enable_downstream_rerun = false; % if true, sets all downstream steps 
 % to run when a step is set to run. E.g. if Step 03 is set to run, but output 
 % for steps 04-06 already exists from a previous run, Steps 04-06 will 
 % automatically also be set to run
@@ -276,7 +276,7 @@ cfg.steps.prep_01_bids_formatting = struct( ...
     'overwrite_if_older_than', "");
 
 cfg.steps.prep_02_triggerfix = struct( ...
-    'run', true, ...
+    'run', false, ...
     'overwrite_mode', "delete", ...
     'overwrite_if_older_than', "");
 
@@ -325,19 +325,20 @@ cfg.prep_01.write_readme_if_exporter_did_not = true; % write README if exporter 
 
 cfg.prep_01.copy_eeg_sidecar_log_to_events = false; % copy project-specific CF log as *_events.log
 
-cfg.prep_01.raw_eeg_regex = '^B_(\d{3})(?:_(\d{3}))?\.vhdr$'; % raw EEG 
-% filename pattern: Example: 
+cfg.prep_01.raw_eeg_regex = ['^short_sub-(\d{3})_ses-\d+_task-' regexptranslate('escape', char(cfg.bids.task_label)) '(?:_run-(\d+))?\.vhdr$']; % Capture subject first and optional run second.
+% filename pattern - Example: 
 % ^              start of the filename
-% B_             literal text: B_
-% (\d{3})        capture group 1: exactly three digits, e.g. 001 or 123 = subject ID
+% sub-           literal text: sub-
+% (\d{5})        capture group 1: exactly five digits, e.g. 11122 or 00123 = subject ID
+% (\d+)          capture group 2: one or more digits = here session ID
 % (?: ... )      non-capturing group; used only for grouping, not extracted as separate output
 % _(\d{3})       underscore plus exactly three digits = optional run ID
 % ?              makes the whole previous group optional
 % \.             literal dot before the file extension
 % vhdr           literal file extension text: vhdr
 % $              end of the filename
-% so in the example B_001.vhdr, B_001_002.vhdr would match but not B_1.vhdr
-% B_0001.vhdr, A_001.vhdr B_001_02.vhdr B_001.eeg, ... 
+% so in the example sub-001_ses-1_task-[task_label].vhdr, sub-001_ses-02_task-[task_label]_run-1.vhdr would match but not sub-1.vhdr
+% sub-0001.vhdr, sub-001_session-2.vhdr sub-001_02.vhdr sub-001.eeg, ... 
 
 cfg.prep_01.existing_bids_vhdr_regex = ...
     '^sub-(\d+)_ses-(\d+)_task-([A-Za-z0-9]+)(?:_run-(\d+))?_eeg\.vhdr$'; % existing BIDS EEG header pattern used when do_eeg=false
@@ -681,7 +682,7 @@ cfg.prep_03.break_on_validation_fail = "skip";
 %
 % Output folder:
 %   <derivatives_root>/qc/03_break_cropping/
-cfg.prep_03.write_break_cropping_qc = true;
+cfg.prep_03.write_break_cropping_qc = false;
 
 % -------------------------------------------------------------------------
 % Channel types, assigned immediately after loading the dataset.
@@ -929,7 +930,7 @@ cfg.prep_05.iclabel_muscle_remove_thr    = 0.85;
 cfg.prep_05.iclabel_heart_remove_thr     = 0.85;
 cfg.prep_05.iclabel_linenoise_remove_thr = 0.85;
 cfg.prep_05.iclabel_channoise_remove_thr = 0.85;
-cfg.prep_05.iclabel_other_remove_thr     = 1.01;
+cfg.prep_05.iclabel_other_remove_thr     = 1.00;
 cfg.prep_05.iclabel_brain_min_keep_thr   = 0.00;
 
 cfg.prep_05.save_ic_topos_png   = true;

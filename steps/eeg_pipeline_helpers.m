@@ -636,7 +636,7 @@ else
         end
         
         dir_info = dir(fullfile(source_root, '**', '*.vhdr'));
-        %dir_info = dir(fullfile(source_root, '*.vhdr'));
+        % dir_info = dir(fullfile(source_root, '*.vhdr'));
         tmp_ids = {};
 
         for k = 1:numel(dir_info)
