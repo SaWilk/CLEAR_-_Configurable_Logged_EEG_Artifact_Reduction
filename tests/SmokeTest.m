@@ -7,6 +7,7 @@ classdef SmokeTest < matlab.unittest.TestCase
         function setupRoot(testCase)
             testFile = mfilename('fullpath');
             testCase.RepoRoot = fileparts(fileparts(testFile));
+            testCase.applyFixture(matlab.unittest.fixtures.PathFixture(testCase.RepoRoot));
             testCase.applyFixture(matlab.unittest.fixtures.PathFixture( ...
                 fullfile(testCase.RepoRoot, 'steps')));
         end
@@ -29,7 +30,7 @@ classdef SmokeTest < matlab.unittest.TestCase
         end
 
          function configHasSettingsForEveryPipelineStep(testCase)
-            cfg = testCase.Config;
+            cfg = eeg_pipeline_config();
 
             testCase.assertTrue(isstruct(cfg), ...
                 'eeg_pipeline_config must return a struct.');
