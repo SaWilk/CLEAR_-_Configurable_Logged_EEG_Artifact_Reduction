@@ -84,6 +84,13 @@ classdef BasicFunctionTest < matlab.unittest.TestCase
             cfg.toolboxes.path_erplab_hpc    = string(local_paths.toolboxes.erplab_hpc);
 
             cfg.steps.enable_downstream_rerun = false;
+            cfg.steps.prep_01_bids_formatting.run = true;
+            cfg.steps.prep_02_triggerfix.run = true;
+            cfg.steps.prep_03_until_ica.run = true;
+            cfg.steps.prep_04_ica.run = true;
+            cfg.steps.prep_05_after_ica.run = true;
+            cfg.steps.prep_06_epoching.run = true;
+            cfg.parallel.enable = false;
 
             testCase.epochingModes = ["baseline", "event_locked"];
             testCase.taskLabels = ["rest", "door"];
@@ -105,6 +112,12 @@ classdef BasicFunctionTest < matlab.unittest.TestCase
                 bidsRoot = fullfile(testCase.OutputDir, 'bids', char(taskLabel));
 
                 cfg = testCase.Config;
+                repoRootPrefix = string(testCase.RepoRoot) + filesep;
+                testCase.assertFalse(startsWith(string(bidsRoot), ...
+                    repoRootPrefix, 'IgnoreCase', true), ...
+                    'BIDS conversion output must be outside the repository.');
+
+                % set up config settings for step 01: BIDS conversion
                 cfg.bids.task_label = taskLabel;
                 cfg.bids.session_label = sessionLabel;
                 cfg.prep_01.task_label = taskLabel;
@@ -121,11 +134,7 @@ classdef BasicFunctionTest < matlab.unittest.TestCase
                 cfg.paths.logs_dir = string(fullfile(testCase.OutputDir, ...
                     'logs', char(taskLabel)));
 
-                repoRootPrefix = string(testCase.RepoRoot) + filesep;
-                testCase.assertFalse(startsWith(string(bidsRoot), ...
-                    repoRootPrefix, 'IgnoreCase', true), ...
-                    'BIDS conversion output must be outside the repository.');
-
+                % make sure EEG rawdata can be found
                 headerFiles = dir(fullfile(testCase.InputDir, '*.vhdr'));
                 subjectIds = {};
                 for headerIndex = 1:numel(headerFiles)
@@ -186,6 +195,7 @@ classdef BasicFunctionTest < matlab.unittest.TestCase
             modeWarnings = cell(numel(epochingModes), 1);
 
             for modeIndex = 1:numel(epochingModes)
+                % set up configuration for the current epoching mode
                 modeName = epochingModes(modeIndex);
                 cfg = testCase.Config;
                 cfg.prep_06.epoching_mode = epochingModes(modeIndex);
@@ -197,15 +207,24 @@ classdef BasicFunctionTest < matlab.unittest.TestCase
                     regexptranslate('escape', char(cfg.bids.task_label)) ...
                     '(?:_run-(\d+))?\.vhdr$'];
 
-                cfg.steps.enable_downstream_rerun = false;
-                cfg.steps.prep_01_bids_formatting.run = true;
-                cfg.steps.prep_02_triggerfix.run = false;
-                cfg.steps.prep_03_until_ica.run = true;
-                cfg.steps.prep_04_ica.run = true;
-                cfg.steps.prep_05_after_ica.run = true;
-                cfg.steps.prep_06_epoching.run = true;
-                cfg.parallel.enable = false;
-                cfg.prep_04.ica_method = "runica";
+                % set up for step 02: need to merge main branch first to have most current settings
+
+                % set up for step 03
+                cfg.prep_03.crop_to_task_markers = true;
+                cfg.prep_03.crop_start_marker_occurrence = "first";
+                cfg.prep_03.crop_end_marker_occurrence = "first";
+                cfg.prep_03.break_crop_method = "off";
+                cfg.prep_03.write_break_cropping_qc = true;
+                cfg.prep_03.write_run_summary_table = true;
+                if modeIndex == 1
+                    cfg.prep_03.crop_start_marker = 'S 11';
+                    cfg.prep_03.crop_end_marker = 'S  4';
+                else
+                    cfg.prep_03.crop_start_marker = 'S  1';
+                    cfg.prep_03.crop_end_marker = 'S 10';
+                end
+
+                % set up for step 04
                 cfg.prep_04.write_run_qc_table = true;
                 cfg.prep_04.write_subject_qc_table = true;
                 cfg.prep_05.write_component_table = true;
@@ -221,6 +240,7 @@ classdef BasicFunctionTest < matlab.unittest.TestCase
                         'no_reward', {'S  4'}};
                 end
 
+                % set output directories per mode and test that they are outside the repository
                 modeOutputDir = fullfile(testCase.OutputDir, char(modeName));
                 bidsRoot = fullfile(modeOutputDir, 'bids');
                 derivativesDir = fullfile(modeOutputDir, 'derivatives');
@@ -232,6 +252,7 @@ classdef BasicFunctionTest < matlab.unittest.TestCase
                     repoRootPrefix, 'IgnoreCase', true), ...
                     'Pipeline outputs must be written outside the repository.');
 
+                % identify input EEG files for the current task and extract subject IDs from filenames (test that the regex is working as expected)
                 inputPattern = sprintf('*task-%s*.vhdr', char(taskLabels(modeIndex)));
                 inputFiles = dir(fullfile(char(testCase.InputDir), inputPattern));
                 testCase.assertNotEmpty(inputFiles, sprintf( ...
@@ -250,19 +271,6 @@ classdef BasicFunctionTest < matlab.unittest.TestCase
                     'Could not identify subjects for task "%s".', ...
                     char(taskLabels(modeIndex))));
 
-                cfg.prep_03.crop_to_task_markers = true;
-                cfg.prep_03.crop_start_marker_occurrence = "first";
-                cfg.prep_03.crop_end_marker_occurrence = "first";
-                cfg.prep_03.break_crop_method = "off";
-                cfg.prep_03.write_break_cropping_qc = true;
-                cfg.prep_03.write_run_summary_table = true;
-                if modeIndex == 1
-                    cfg.prep_03.crop_start_marker = 'S 11';
-                    cfg.prep_03.crop_end_marker = 'S  4';
-                else
-                    cfg.prep_03.crop_start_marker = 'S  1';
-                    cfg.prep_03.crop_end_marker = 'S 10';
-                end
 
                 run_eeg_pipeline(cfg);
 
