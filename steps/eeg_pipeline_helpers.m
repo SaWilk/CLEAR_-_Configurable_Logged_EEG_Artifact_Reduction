@@ -664,34 +664,66 @@ else
         cfg.steps.prep_01_bids_formatting.run;
 
     if use_step01_source_discovery
-        source_root = char(string(cfg.paths.source_eeg_root));
+         source_root = char(string(cfg.paths.source_eeg_root));
         discovery_root = string(source_root);
 
         if exist(source_root, 'dir') ~= 7
             error('Step 01 subject discovery failed: source_eeg_root does not exist: %s', source_root);
         end
 
-          if ~isfield(cfg, 'prep_01') || ...
-                ~isfield(cfg.prep_01, 'raw_input_regex') || ...
-                ~isfield(cfg.prep_01, 'raw_input_extension')
-            error(['Step 01 subject discovery requires ' ...
-                'cfg.prep_01.raw_input_regex and raw_input_extension.']);
+        if ~isfield(cfg, 'prep_01') || ...
+                ~isfield(cfg.prep_01, 'raw_input_extension') || ...
+                ~isfield(cfg, 'bids') || ...
+                ~isfield(cfg.bids, 'session_label') || ...
+                ~isfield(cfg.bids, 'task_label')
+            error('Subject discovery requires prep_01.raw_input_extension and BIDS session/task labels.');
         end
 
-        raw_regex = char(string(cfg ...
-            .prep_01.raw_input_regex));
-        raw_ext   = char(string(cfg.prep_01.raw_input_extension));
+        subject_dirs = dir(fullfile(source_root, 'sub-*'));
+        subject_dirs = subject_dirs([subject_dirs.isdir]);
 
-        dir_info = dir(fullfile(source_root, '**', ['*' raw_ext]));
+        session_label = char(string(cfg.bids.session_label));
+        session_label = regexprep(session_label, '^ses-', '');
 
+        task_label = char(string(cfg.bids.task_label));
+        task_label = regexprep(task_label, '^task-', '');
+
+        raw_ext = char(string(cfg.prep_01.raw_input_extension));
         tmp_ids = {};
 
-        for k = 1:numel(dir_info)
-            this_name = dir_info(k).name;
-            tok = regexp(this_name, raw_regex, 'tokens', 'once');
+        for k = 1:numel(subject_dirs)
+            folder_tokens = regexp(subject_dirs(k).name, '^sub-(\d+)$', 'tokens', 'once');
+            if isempty(folder_tokens)
+                continue;
+            end
 
-            if ~isempty(tok) && ~isempty(tok{1})
-                tmp_ids{end+1} = char(string(tok{1})); %#ok<AGROW>
+            this_sub_id = folder_tokens{1};
+
+            expected_eeg_dir = fullfile( ...
+                source_root, subject_dirs(k).name, ...
+                ['ses-' session_label], ...
+                ['task-' task_label], ...
+                'eeg');
+
+            eeg_files = dir(fullfile(expected_eeg_dir, ['*' raw_ext]));
+
+            if isempty(eeg_files)
+                continue;
+            end
+
+            has_matching_file = false;
+            raw_regex = char(string(cfg.prep_01.raw_input_regex));
+
+            for f = 1:numel(eeg_files)
+                tokens = regexp(eeg_files(f).name, raw_regex, 'tokens', 'once');
+                if ~isempty(tokens) && strcmp(tokens{1}, this_sub_id)
+                    has_matching_file = true;
+                    break;
+                end
+            end
+
+            if has_matching_file
+                tmp_ids{end+1} = this_sub_id; %#ok<AGROW>
             end
         end
 

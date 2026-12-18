@@ -54,16 +54,16 @@ cfg.qc.table_delimiter = ';';
 % Project identity
 % -------------------------------------------------------------------------
 cfg.pipeline = struct();
-cfg.pipeline.name        = " "; % set recognizable name: project name used in cfg and logsheader
-cfg.pipeline.step_prefix = " ";                % step 02-06 function prefix, needed to find step-functions. Keep as "eeg" unless you have a good reason to change it.
+cfg.pipeline.name        = ""; % set recognizable name: project name used in cfg and logsheader
+cfg.pipeline.step_prefix = "";                % step 02-06 function prefix, needed to find step-functions. Keep as "eeg" unless you have a good reason to change it.
 
 cfg.constants = struct();
-cfg.constants.log_prefix_master = " "; % master log filename prefix
+cfg.constants.log_prefix_master = ""; % master log filename prefix
 
 cfg.bids = struct();
-cfg.bids.dataset_folder_name = " ";   % BIDS dataset folder name (if you have multiple datasets in the same raw folder)
-cfg.bids.task_label          = " ";   % BIDS task label of EEG dataset
-cfg.bids.session_label       = " ";         % BIDS session label
+cfg.bids.dataset_folder_name = "";   % BIDS dataset folder name (if you have multiple datasets in the same raw folder)
+cfg.bids.task_label          = "";   % BIDS task label of EEG dataset
+cfg.bids.session_label       = "";         % BIDS session label
 
 
 % -------------------------------------------------------------------------
@@ -143,7 +143,7 @@ cfg.root_dir  = root_dir;
 % =========================================================================
 % CONSTANTS
 % =========================================================================
-cfg.constants.valid_sub_id_regex = '^\d+$';          % valid subject IDs, default: three digits like "001"
+cfg.constants.valid_sub_id_regex = '^\d{3}$';          % valid subject IDs, default: three digits like "001"
 cfg.constants.log_prefix_subject = 'sub';              % subject log prefix
 cfg.constants.datestr_master     = 'yyyymmdd_HHMMSS';  % master log timestamp format
 cfg.constants.datestr_subject    = 'yyyymmdd_HHMMSS_FFF'; % subject log timestamp format
@@ -331,11 +331,31 @@ cfg.prep_01.copy_eeg_sidecar_log_to_events = false; % copy project-specific CF l
 % Data format
 cfg.prep_01.input_format = "brainvision"; % "brainvision" | "bdf"
 
-cfg.prep_01.raw_eeg_regex = ...
-    '^B_(\d{5})(?:_(\d{5}))?\.vhdr$';
+id_digits = regexp( ...
+    char(cfg.constants.valid_sub_id_regex), ...
+    '\\d\{(\d+)\}', 'tokens', 'once');
 
-cfg.prep_01.raw_bdf_regex = ...
-    '^B_(\d{5})(?:_(\d{5}))?\.bdf$';
+if isempty(id_digits)
+    subject_id_pattern = '\d+';
+else
+    subject_id_pattern = ['\d{' id_digits{1} '}'];
+end
+
+session_for_regex = regexprep( ...
+    char(string(cfg.bids.session_label)), '^ses-', '');
+task_for_regex = regexprep( ...
+    char(string(cfg.bids.task_label)), '^task-', '');
+
+session_for_regex = regexptranslate('escape', session_for_regex);
+task_for_regex = regexptranslate('escape', task_for_regex);
+
+cfg.prep_01.raw_eeg_regex = [ ...
+    '(?i)^sub-(' subject_id_pattern ')_ses-' session_for_regex ...
+    '_task-' task_for_regex '(?:_run-(\d+))?\.vhdr$'];
+
+cfg.prep_01.raw_bdf_regex = [ ...
+    '(?i)^sub-(' subject_id_pattern ')_ses-' session_for_regex ...
+    '_task-' task_for_regex '(?:_run-(\d+))?\.bdf$'];
 
 cfg.prep_01.existing_bids_vhdr_regex = ...
     '^sub-(\d+)_ses-(\d+)_task-([A-Za-z0-9]+)(?:_run-(\d+))?_eeg\.vhdr$';
@@ -343,7 +363,8 @@ cfg.prep_01.existing_bids_vhdr_regex = ...
 cfg.prep_01.existing_bids_bdf_regex = ...
     '^sub-(\d+)_ses-(\d+)_task-([A-Za-z0-9]+)(?:_run-(\d+))?_eeg\.bdf$';
 
-% filename pattern: Example: 
+% filename pattern automatically filled with information from above: 
+% Example: 
 % ^              start of the filename
 % B_             literal text: B_
 % (\d{3})        capture group 1: exactly three digits, e.g. 001 or 123 = subject ID
@@ -356,6 +377,7 @@ cfg.prep_01.existing_bids_bdf_regex = ...
 % so in the example B_001.vhdr, B_001_002.vhdr would match but not B_1.vhdr
 % B_0001.vhdr, A_001.vhdr B_001_02.vhdr B_001.eeg, ... 
 % Resolve format-specific settings for use by downstream steps.
+
 format_cfg = helpers.resolve_eeg_format(cfg.prep_01);
 
 cfg.prep_01.input_format = format_cfg.input_format;
@@ -364,7 +386,7 @@ cfg.prep_01.raw_input_regex = format_cfg.raw_input_regex;
 cfg.prep_01.existing_bids_input_regex = ...
     format_cfg.existing_bids_input_regex;  
 
-cfg.prep_01.source_search_recursive = true;
+cfg.prep_01.source_search_recursive = false;
 cfg.prep_01.source_subject_folder_regex = ...
     '(^|[\\/])sub-(\d+)([\\/]|$)';
 

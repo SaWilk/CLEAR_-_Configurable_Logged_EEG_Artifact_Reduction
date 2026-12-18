@@ -172,6 +172,49 @@ try
     helpers.log_msg_default('Found %d EEG file(s) for sub-%s.', ...
         numel(input_files), subj_id);
 
+    % Safety checks: filename subject ID must match the subject being processed, only one source file perBIDS destination base
+   if do_eeg
+    destination_bases = {};
+    destination_sources = {};
+
+    for ii = 1:numel(input_files)
+        src_name = input_files(ii).name;
+        tokens = regexp(src_name, raw_regex, 'tokens', 'once');
+
+        if isempty(tokens)
+            continue;
+        end
+
+        filename_subj_id = tokens{1};
+        if ~strcmp(filename_subj_id, subj_id)
+            error(['Step 01: subject ID mismatch. File "%s" is located in ' ...
+                'the source folder for sub-%s, but its filename identifies sub-%s.'], ...
+                src_name, subj_id, filename_subj_id);
+        end
+
+        run_tag = '';
+        if numel(tokens) >= 2 && ~isempty(tokens{2})
+            run_tag = ['_run-' tokens{2}];
+        end
+
+        candidate_base = sprintf('%s_%s_task-%s%s', ...
+            sub_label, ses_label, task_label, run_tag);
+
+        % Compare case-insensitively for compatibility with
+        % case-insensitive filesystems.
+        candidate_key = lower(candidate_base);
+
+        collision_idx = find(strcmp(destination_bases, candidate_key), 1);
+        if ~isempty(collision_idx)
+            error(['Step 01: multiple source files map to the same BIDS ' ...
+                'destination base "%s": "%s" and "%s".'], ...
+                candidate_base, destination_sources{collision_idx}, src_name);
+        end
+
+        destination_bases{end+1} = candidate_key; %#ok<AGROW>
+        destination_sources{end+1} = src_name; %#ok<AGROW>
+    end
+   end
     % ---------------------------------------------------------------------
     % Process each run / header
     % ---------------------------------------------------------------------
