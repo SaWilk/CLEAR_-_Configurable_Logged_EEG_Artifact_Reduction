@@ -65,7 +65,6 @@ cfg.bids.dataset_folder_name = "";   % BIDS dataset folder name (if you have mul
 cfg.bids.task_label          = "";   % BIDS task label of EEG dataset
 cfg.bids.session_label       = "";         % BIDS session label
 
-
 % -------------------------------------------------------------------------
 % Profile / paths
 % Configure ALL machine-specific path profiles here.
@@ -321,47 +320,32 @@ cfg.prep_01 = struct();
 cfg.prep_01.do_eeg = true;  % copy/rename raw BrainVision EEG into BIDS
 cfg.prep_01.do_beh = false; % copy project-specific CF behavior files # HOWTO: what are CF files? specific format needed?
 
-
+cfg.prep_01.source_search_recursive     = false;
+cfg.prep_01.source_subject_folder_regex = '(^|[\\/])sub-(\d+)([\\/]|$)'; %specify how subject folders will be found
 
 cfg.prep_01.try_eeglab_bids_export           = false; % additionally try pop_exportbids after copying; doesn't work, leave disabled
 cfg.prep_01.write_readme_if_exporter_did_not = true; % write README if exporter did not create dataset-level description
 
 cfg.prep_01.copy_eeg_sidecar_log_to_events = false; % copy project-specific CF log as *_events.log
 
-% Data format
 cfg.prep_01.input_format = "brainvision"; % "brainvision" | "bdf"
 
-id_digits = regexp( ...
-    char(cfg.constants.valid_sub_id_regex), ...
-    '\\d\{(\d+)\}', 'tokens', 'once');
+% add test to make sure field input_format is either "brainvision" or "bdf"
+assert(isfield(cfg.prep_01, 'input_format') && ismember(cfg.prep_01.input_format, ["brainvision", "bdf"]), ...
+    'cfg.prep_01.input_format must be either "brainvision" or "bdf"');
 
-if isempty(id_digits)
-    subject_id_pattern = '\d+';
+cfg = resolve_prep01_cfg_impl(cfg);
+
+% test that source_eeg path actually contains correct files
+if ~isempty(cfg.paths.source_eeg_root_override)
+    EEGsource = cfg.paths.source_eeg_root_override;
 else
-    subject_id_pattern = ['\d{' id_digits{1} '}'];
+    EEGsource = cfg.paths.source_eeg_root;
 end
-
-session_for_regex = regexprep( ...
-    char(string(cfg.bids.session_label)), '^ses-', '');
-task_for_regex = regexprep( ...
-    char(string(cfg.bids.task_label)), '^task-', '');
-
-session_for_regex = regexptranslate('escape', session_for_regex);
-task_for_regex = regexptranslate('escape', task_for_regex);
-
-cfg.prep_01.raw_eeg_regex = [ ...
-    '(?i)^sub-(' subject_id_pattern ')_ses-' session_for_regex ...
-    '_task-' task_for_regex '(?:_run-(\d+))?\.vhdr$'];
-
-cfg.prep_01.raw_bdf_regex = [ ...
-    '(?i)^sub-(' subject_id_pattern ')_ses-' session_for_regex ...
-    '_task-' task_for_regex '(?:_run-(\d+))?\.bdf$'];
-
-cfg.prep_01.existing_bids_vhdr_regex = ...
-    '^sub-(\d+)_ses-(\d+)_task-([A-Za-z0-9]+)(?:_run-(\d+))?_eeg\.vhdr$';
-
-cfg.prep_01.existing_bids_bdf_regex = ...
-    '^sub-(\d+)_ses-(\d+)_task-([A-Za-z0-9]+)(?:_run-(\d+))?_eeg\.bdf$';
+    
+if isempty(dir(fullfile(EEGsource, ['*.', cfg.prep_01.raw_input_extension])))
+    warning('No raw %s EEG files found in %s', cfg.prep_01.input_format, EEGsource);
+end
 
 % filename pattern automatically filled with information from above: 
 % Example: 
@@ -378,20 +362,6 @@ cfg.prep_01.existing_bids_bdf_regex = ...
 % B_0001.vhdr, A_001.vhdr B_001_02.vhdr B_001.eeg, ... 
 % Resolve format-specific settings for use by downstream steps.
 
-format_cfg = helpers.resolve_eeg_format(cfg.prep_01);
-
-cfg.prep_01.input_format = format_cfg.input_format;
-cfg.prep_01.raw_input_extension = format_cfg.raw_input_extension;
-cfg.prep_01.raw_input_regex = format_cfg.raw_input_regex;
-cfg.prep_01.existing_bids_input_regex = ...
-    format_cfg.existing_bids_input_regex;  
-
-cfg.prep_01.source_search_recursive = false;
-cfg.prep_01.source_subject_folder_regex = ...
-    '(^|[\\/])sub-(\d+)([\\/]|$)';
-
-cfg.prep_01.session_label = cfg.bids.session_label; % get session label defined in project identity
-cfg.prep_01.task_label    = cfg.bids.task_label;    % get task label defined in project identity
 
 % =========================================================================
 % STEP 02: TRIGGERFIX

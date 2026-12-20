@@ -30,6 +30,7 @@ helpers.map_trigger_by_table     = @map_trigger_by_table_impl;
 helpers.default_prep03_cfg       = @default_prep03_cfg_impl;
 helpers.default_prep06_cfg       = @default_prep06_cfg_impl;
 helpers.resolve_eeg_format       = @resolve_eeg_format_impl;
+helpers.resolve_prep01_cfg       = @resolve_prep01_cfg_impl;
 
 % -------------------------------------------------------------------------
 % Logging and basic filesystem helpers
@@ -370,6 +371,55 @@ format_cfg.raw_input_extension = extension;
 format_cfg.raw_input_regex = string(prep01_cfg.(raw_regex_field));
 format_cfg.existing_bids_input_regex = string(prep01_cfg.(bids_regex_field));
 end
+
+%% ANR works on compacting cfg.prep01 section
+
+function prep01_cfg = resolve_prep01_cfg_impl(cfg)
+% Resolve the file extension and configured filename regexes for the
+% selected raw EEG format. Regex patterns themselves remain in the config.
+ 
+prep01_cfg = cfg.prep_01;
+
+id_digits = regexp( ...
+    char(cfg.constants.valid_sub_id_regex), ...
+    '\\d\{(\d+)\}', 'tokens', 'once');
+
+if isempty(id_digits)
+    subject_id_pattern = '\d+';
+else
+    subject_id_pattern = ['\d{' id_digits{1} '}'];
+end
+
+session_label = regexprep(char(string(cfg.bids.session_label)), '^ses-', '');
+session_label = regexptranslate('escape', session_label);
+
+task_label = regexprep(char(string(cfg.bids.task_label)), '^task-', '');
+task_label = regexptranslate('escape', task_label);
+
+input_format = lower(strtrim(string(prep01_cfg.input_format)));
+
+switch input_format
+    case "brainvision"
+        extension = ".vhdr";
+    case "bdf"
+        extension = ".bdf";
+end
+
+prep01_cfg.raw_input_regex = [ ...
+    '(?i)^sub-(' subject_id_pattern ')_ses-' session_label ...
+    '_task-' task_label '(?:_run-(\d+))?\' extension '$'];
+
+cfg.prep_01.existing_bids_input_regex = ...
+    ['^sub-(\d+)_ses-(\d+)_task-([A-Za-z0-9]+)(?:_run-(\d+))?_eeg\' extension '$'];
+
+prep01_cfg.raw_input_extension = extension;
+
+prep01_cfg.session_label = cfg.bids.session_label; 
+prep01_cfg.task_label    = cfg.bids.task_label;    
+
+end
+%%
+
 function out = merge_structs_recursive_impl(base, override)
 if nargin < 1 || isempty(base)
     out = override;
