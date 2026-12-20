@@ -328,13 +328,13 @@ cfg.prep_01.write_readme_if_exporter_did_not = true; % write README if exporter 
 
 cfg.prep_01.copy_eeg_sidecar_log_to_events = false; % copy project-specific CF log as *_events.log
 
-cfg.prep_01.input_format = "brainvision"; % "brainvision" | "bdf"
+cfg.prep_01.input_format = "bdf"; % "brainvision" | "bdf"
 
 % add test to make sure field input_format is either "brainvision" or "bdf"
 assert(isfield(cfg.prep_01, 'input_format') && ismember(cfg.prep_01.input_format, ["brainvision", "bdf"]), ...
     'cfg.prep_01.input_format must be either "brainvision" or "bdf"');
 
-cfg = resolve_prep01_cfg_impl(cfg);
+cfg.prep_01 = helpers.resolve_prep01_cfg(cfg);
 
 % test that source_eeg path actually contains correct files
 if ~isempty(cfg.paths.source_eeg_root_override)
@@ -343,7 +343,7 @@ else
     EEGsource = cfg.paths.source_eeg_root;
 end
     
-if isempty(dir(fullfile(EEGsource, ['*.', cfg.prep_01.raw_input_extension])))
+if isempty(dir(fullfile(EEGsource, "*" + cfg.prep_01.raw_input_extension)))
     warning('No raw %s EEG files found in %s', cfg.prep_01.input_format, EEGsource);
 end
 
