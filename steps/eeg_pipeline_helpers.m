@@ -354,9 +354,9 @@ input_format = lower(strtrim(string(prep01_cfg.input_format)));
 
 switch input_format
     case "brainvision"
-        extension = ".vhdr";
+        extension = '.vhdr';
     case "bdf"
-        extension = ".bdf";
+        extension = '.bdf';
 end
 
 prep01_cfg.raw_input_regex = [ ...
@@ -366,7 +366,7 @@ prep01_cfg.raw_input_regex = [ ...
 cfg.prep_01.existing_bids_input_regex = ...
     ['^sub-(\d+)_ses-(\d+)_task-([A-Za-z0-9]+)(?:_run-(\d+))?_eeg\' extension '$'];
 
-prep01_cfg.raw_input_extension = extension;
+prep01_cfg.raw_input_extension = string(extension);
 
 prep01_cfg.session_label = cfg.bids.session_label; 
 prep01_cfg.task_label    = cfg.bids.task_label;    
@@ -680,14 +680,12 @@ else
 
         if ~isfield(cfg, 'prep_01') || ...
                 ~isfield(cfg.prep_01, 'raw_input_extension') || ...
+                ~isfield(cfg.prep_01, 'raw_input_regex') || ...
                 ~isfield(cfg, 'bids') || ...
                 ~isfield(cfg.bids, 'session_label') || ...
                 ~isfield(cfg.bids, 'task_label')
-            error('Subject discovery requires prep_01.raw_input_extension and BIDS session/task labels.');
+            error('Subject discovery requires prep_01.raw_input_extension, prep_01.raw_input_regex, and BIDS session/task labels.');
         end
-
-        subject_dirs = dir(fullfile(source_root, 'sub-*'));
-        subject_dirs = subject_dirs([subject_dirs.isdir]);
 
         session_label = char(string(cfg.bids.session_label));
         session_label = regexprep(session_label, '^ses-', '');
@@ -696,7 +694,14 @@ else
         task_label = regexprep(task_label, '^task-', '');
 
         raw_ext = char(string(cfg.prep_01.raw_input_extension));
+        raw_regex = char(string(cfg.prep_01.raw_input_regex));
+
         tmp_ids = {};
+
+        % Subject-folder layout:
+        % source_root/sub-XXX/ses-X/task-Y/eeg/*.ext
+        subject_entries = dir(fullfile(source_root, 'sub-*'));
+        subject_dirs = subject_entries([subject_entries.isdir]);
 
         for k = 1:numel(subject_dirs)
             folder_tokens = regexp(subject_dirs(k).name, '^sub-(\d+)$', 'tokens', 'once');
@@ -705,32 +710,33 @@ else
             end
 
             this_sub_id = folder_tokens{1};
-
             expected_eeg_dir = fullfile( ...
                 source_root, subject_dirs(k).name, ...
                 ['ses-' session_label], ...
                 ['task-' task_label], ...
                 'eeg');
-
             eeg_files = dir(fullfile(expected_eeg_dir, ['*' raw_ext]));
-
-            if isempty(eeg_files)
-                continue;
-            end
-
-            has_matching_file = false;
-            raw_regex = char(string(cfg.prep_01.raw_input_regex));
 
             for f = 1:numel(eeg_files)
                 tokens = regexp(eeg_files(f).name, raw_regex, 'tokens', 'once');
                 if ~isempty(tokens) && strcmp(tokens{1}, this_sub_id)
-                    has_matching_file = true;
+                    tmp_ids{end+1} = this_sub_id; %#ok<AGROW>
                     break;
                 end
             end
+        end
 
-            if has_matching_file
-                tmp_ids{end+1} = this_sub_id; %#ok<AGROW>
+        % Flat layout:
+        % source_root/sub-XXX_<...>.*ext
+        flat_files = dir(fullfile(source_root, ['sub-*' raw_ext]));
+        for f = 1:numel(flat_files)
+            if flat_files(f).isdir
+                continue;
+            end
+
+            tokens = regexp(flat_files(f).name, raw_regex, 'tokens', 'once');
+            if ~isempty(tokens)
+                tmp_ids{end+1} = tokens{1}; %#ok<AGROW>
             end
         end
 
