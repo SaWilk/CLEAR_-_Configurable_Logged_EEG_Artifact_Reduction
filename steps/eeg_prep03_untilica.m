@@ -194,7 +194,7 @@ helpers.log_msg_default( ...
 if input_source == "triggersfixed_set"
     EEG = helpers.safe_load_set(in_dir, in_name, helpers);
 elseif input_source == "bids_eeg"
-    EEG = eeg_load_raw(fullfile(in_dir, in_name));
+    EEG = helpers.load_raw_eeg(fullfile(in_dir, in_name));
 else
     error('prep03_untilica: internal error: unknown input_source=%s', char(input_source));
 end

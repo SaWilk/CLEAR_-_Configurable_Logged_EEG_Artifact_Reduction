@@ -29,7 +29,6 @@ helpers.get_raw_trigger_from_key = @get_raw_trigger_from_key_impl;
 helpers.map_trigger_by_table     = @map_trigger_by_table_impl;
 helpers.default_prep03_cfg       = @default_prep03_cfg_impl;
 helpers.default_prep06_cfg       = @default_prep06_cfg_impl;
-helpers.resolve_eeg_format       = @resolve_eeg_format_impl;
 helpers.resolve_prep01_cfg       = @resolve_prep01_cfg_impl;
 
 % -------------------------------------------------------------------------
@@ -82,6 +81,7 @@ helpers.find_bids_vhdr  = @find_bids_vhdr_impl;
 helpers.safe_load_bv    = @safe_load_bv_impl;
 helpers.getfield_safe   = @getfield_safe_impl;
 helpers.find_bids_eeg   = @find_bids_eeg_impl;
+helpers.load_raw_eeg    = @load_raw_eeg_impl;
 
 % -------------------------------------------------------------------------
 % EEG comment / trigger helpers
@@ -327,52 +327,6 @@ switch mode
 end
 end
 
-function format_cfg = resolve_eeg_format_impl(prep01_cfg)
-% Resolve the file extension and configured filename regexes for the
-% selected raw EEG format. Regex patterns themselves remain in the config.
-
-if ~isstruct(prep01_cfg) || ~isfield(prep01_cfg, 'input_format')
-    error('resolve_eeg_format: cfg.prep_01.input_format is missing.');
-end
-
-input_format = lower(strtrim(string(prep01_cfg.input_format)));
-
-switch input_format
-    case "brainvision"
-        raw_regex_field = 'raw_eeg_regex';
-        bids_regex_field = 'existing_bids_vhdr_regex';
-        extension = ".vhdr";
-
-    case "bdf"
-        raw_regex_field = 'raw_bdf_regex';
-        bids_regex_field = 'existing_bids_bdf_regex';
-        extension = ".bdf";
-
-    otherwise
-        error(['Unsupported cfg.prep_01.input_format="%s". ' ...
-            'Use "brainvision" or "bdf".'], char(input_format));
-end
-
-if ~isfield(prep01_cfg, raw_regex_field) || ...
-        strlength(string(prep01_cfg.(raw_regex_field))) == 0
-    error('resolve_eeg_format: cfg.prep_01.%s is missing or empty.', ...
-        raw_regex_field);
-end
-
-if ~isfield(prep01_cfg, bids_regex_field) || ...
-        strlength(string(prep01_cfg.(bids_regex_field))) == 0
-    error('resolve_eeg_format: cfg.prep_01.%s is missing or empty.', ...
-        bids_regex_field);
-end
-
-format_cfg = struct();
-format_cfg.input_format = input_format;
-format_cfg.raw_input_extension = extension;
-format_cfg.raw_input_regex = string(prep01_cfg.(raw_regex_field));
-format_cfg.existing_bids_input_regex = string(prep01_cfg.(bids_regex_field));
-end
-
-%% ANR works on compacting cfg.prep01 section
 
 function prep01_cfg = resolve_prep01_cfg_impl(cfg)
 % Resolve the file extension and configured filename regexes for the
@@ -418,7 +372,7 @@ prep01_cfg.session_label = cfg.bids.session_label;
 prep01_cfg.task_label    = cfg.bids.task_label;    
 
 end
-%%
+
 
 function out = merge_structs_recursive_impl(base, override)
 if nargin < 1 || isempty(base)
@@ -1926,6 +1880,31 @@ if isempty(eeg_name) && nargin >= 4 && ...
         'prep03_untilica: no BIDS EEG file with extension %s found for sub-%s.', ...
         input_ext, subj_id);
 end
+end
+
+function EEG = load_raw_eeg_impl(filename)
+
+[~, ~, ext] = fileparts(filename);
+
+switch lower(ext)
+    case '.bdf'
+        if exist('pop_biosig', 'file') ~= 2
+            error('BDF-import unsuccessful: pop_biosig not found.');
+        end
+        EEG = pop_biosig(filename);
+
+    case '.vhdr'
+        if exist('pop_loadbv', 'file') ~= 2
+            error('BrainVision-import unsuccessful: pop_loadbv not found.');
+        end
+        [folder, name, ext] = fileparts(filename);
+        EEG = pop_loadbv(folder, [name ext]);
+
+    otherwise
+        error('raw data format not supported: %s', ext);
+end
+
+EEG = eeg_checkset(EEG);
 end
 
 function [vhdr_dir, vhdr_name] = find_bids_vhdr_impl(paths, subj_id, helpers)
