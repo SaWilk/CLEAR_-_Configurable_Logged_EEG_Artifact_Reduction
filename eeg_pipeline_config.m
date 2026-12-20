@@ -330,13 +330,13 @@ cfg.prep_01.copy_eeg_sidecar_log_to_events = false; % copy project-specific CF l
 
 cfg.prep_01.input_format = "bdf"; % "brainvision" | "bdf"
 
-% add test to make sure field input_format is either "brainvision" or "bdf"
+% #CONFIG TEST make sure field input_format is either "brainvision" or "bdf"
 assert(isfield(cfg.prep_01, 'input_format') && ismember(cfg.prep_01.input_format, ["brainvision", "bdf"]), ...
     'cfg.prep_01.input_format must be either "brainvision" or "bdf"');
 
 cfg.prep_01 = helpers.resolve_prep01_cfg(cfg);
 
-% test that source_eeg path actually contains correct files
+% #CONFIG TEST: source_eeg path actually contains files with the expected extension
 if ~isempty(cfg.paths.source_eeg_root_override)
     EEGsource = cfg.paths.source_eeg_root_override;
 else
