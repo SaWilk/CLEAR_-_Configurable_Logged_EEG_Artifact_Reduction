@@ -20,6 +20,25 @@ jobs:
           lfs: true
           fetch-depth: 0
 
+      # Check out toolboxes and add to github workspace
+      - name: Check out EEGLab
+        uses: actions/checkout@v6
+        with:
+          repository: sccn/eeglab
+          path: toolboxes/eeglab
+
+      - name: Check out ERPLab
+        uses: actions/checkout@v6
+        with:
+          repository: ucdavis/erplab
+          path: toolboxes/erplab
+
+      - name: Check out Fieldtrip
+        uses: actions/checkout@v6
+        with:
+          repository: fieldtrip/fieldtrip
+          path: toolboxes/fieldtrip
+
       # Set up MATLAB and other MathWorks products on the runner.
       - name: Set up MATLAB
         uses: matlab-actions/setup-matlab@v3
@@ -28,7 +47,7 @@ jobs:
           cache: true
           # Set up additional products using the products input.
           # See https://github.com/matlab-actions/setup-matlab/#set-up-matlab
-          products: Signal Processing Toolbox, Statistics Toolbox, EEGLab, FieldTrip
+          products: Signal_Processing_Toolbox, Statistics_And_Machine_Learning_Toolbox
 
       # Run tests authored using the MATLAB unit testing framework or Simulink Test.
       - name: Run MATLAB tests

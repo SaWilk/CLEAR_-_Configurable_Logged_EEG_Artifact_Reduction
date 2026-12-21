@@ -10,9 +10,9 @@ derivatives_root:
 
 **toolboxes
 
-eeglab:
-erplab:
-faster:
+eeglab: $GITHUB_WORKSPACE/toolboxes/eeglab
+erplab: $GITHUB_WORKSPACE/toolboxes/eeglab
+faster: $GITHUB_WORKSPACE/toolboxes/faster
 
 ***
 PROFILE: pc
