@@ -61,8 +61,7 @@ function paths_file = find_paths_file(path_filename)
 
         parent_dir = fileparts(current_dir);
         if strcmp(parent_dir, current_dir)
-            error('eeg_pipeline_local_paths_compilate: PathsFileNotFound', ...
-                'Could not find %s in the function folder or any parent folder.', path_filename);
+            error('eeg_pipeline_local_paths_from_txt: PathsFileNotFound\nCould not find %s in the pipeline folder or any parent folder.', path_filename);
         end
         current_dir = parent_dir;
     end
