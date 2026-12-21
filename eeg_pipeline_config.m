@@ -24,6 +24,12 @@ function cfg = eeg_pipeline_config()
 
 % Saskia Wilken Dec 2025
 
+config_file = mfilename('fullpath');
+root_dir = fileparts(config_file);
+
+addpath(fullfile(root_dir, 'steps'));
+addpath(fullfile(root_dir, 'steps', 'functions'));
+
 bootstrap_log = fullfile(tempdir, 'eeg_pipeline_config_bootstrap.log');
 helpers = eeg_pipeline_helpers(bootstrap_log);
 
