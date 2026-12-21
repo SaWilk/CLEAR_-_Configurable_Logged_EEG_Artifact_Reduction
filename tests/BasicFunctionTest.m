@@ -48,6 +48,12 @@ classdef BasicFunctionTest < matlab.unittest.TestCase
                     sprintf('Could not stage test input "%s": %s', sourcePath, message));
             end
 
+            % move PATHS.txt to repo parent folder to simulate "real context" (not inside repo)
+            pathsFile = fullfile(testCase.RepoRoot, fileparts(rawFixtureDir),'CI_PATHS.txt');
+            [copied, message] = copyfile(pathsFile, fullfile(fileparts(testCase.RepoRoot), 'CI_PATHS.txt'));
+            testCase.assertTrue(copied, ...
+                sprintf('Could not stage paths file "%s": %s', pathsFile, message));
+
             repoRootPrefix = string(testCase.RepoRoot) + filesep;
             testCase.assertFalse(startsWith(string(testCase.InputDir), ...
                 repoRootPrefix, 'IgnoreCase', true), ...
@@ -63,25 +69,28 @@ classdef BasicFunctionTest < matlab.unittest.TestCase
             cfg.pipeline.name        = "PipeTest"; % set recognizable name: project name used in cfg and logsheader
             cfg.constants.log_prefix_master = "runtest"; % master log filename prefix
 
-            local_paths = eeg_pipeline_local_paths_from_txt(); % TODO: check if test can find PATHS.txt and use it (otherwise move it to temp folder and adjust specified paths in textfile to match test structure
-            cfg.paths.profile_paths = local_paths;
+            cfg.paths.profile_override = "testing";
+
+            local_paths = eeg_pipeline_local_paths_from_txt('CI_PATHS.txt');
+
             cfg.paths.source_eeg_root = string(testCase.InputDir);
             cfg.paths.source_beh_root = string(testCase.InputDir);
             cfg.paths.bids_root = string(testCase.InputDir);
             cfg.paths.derivatives_root = string(fullfile(testCase.OutputDir, 'derivatives'));
             cfg.paths.logs_dir = string(fullfile(testCase.OutputDir, 'logs'));
 
-            cfg.toolboxes.path_eeglab_pc     = string(local_paths.toolboxes.eeglab_pc); % CHECK: if test runs on github: how are dependencies/toolboxes called?
-            cfg.toolboxes.path_eeglab_server = string(local_paths.toolboxes.eeglab_server);
-            cfg.toolboxes.path_eeglab_hpc    = string(local_paths.toolboxes.eeglab_hpc);
+            % for CI testing we don't need to set paths for all profiles
+            %cfg.toolboxes.path_eeglab_pc     = string(local_paths.toolboxes.eeglab_pc); % CHECK: if test runs on github: how are dependencies/toolboxes called?
+            %cfg.toolboxes.path_eeglab_server = string(local_paths.toolboxes.eeglab_server);
+            %cfg.toolboxes.path_eeglab_hpc    = string(local_paths.toolboxes.eeglab_hpc);
 
-            cfg.toolboxes.path_faster_pc     = string(local_paths.toolboxes.faster_pc);
-            cfg.toolboxes.path_faster_server = string(local_paths.toolboxes.faster_server);
-            cfg.toolboxes.path_faster_hpc    = string(local_paths.toolboxes.faster_hpc);
+            %cfg.toolboxes.path_faster_pc     = string(local_paths.toolboxes.faster_pc);
+            %cfg.toolboxes.path_faster_server = string(local_paths.toolboxes.faster_server);
+            %cfg.toolboxes.path_faster_hpc    = string(local_paths.toolboxes.faster_hpc);
 
-            cfg.toolboxes.path_erplab_pc     = string(local_paths.toolboxes.erplab_pc);
-            cfg.toolboxes.path_erplab_server = string(local_paths.toolboxes.erplab_server);
-            cfg.toolboxes.path_erplab_hpc    = string(local_paths.toolboxes.erplab_hpc);
+            %cfg.toolboxes.path_erplab_pc     = string(local_paths.toolboxes.erplab_pc);
+            %cfg.toolboxes.path_erplab_server = string(local_paths.toolboxes.erplab_server);
+            %cfg.toolboxes.path_erplab_hpc    = string(local_paths.toolboxes.erplab_hpc);
 
             cfg.steps.enable_downstream_rerun = false;
             cfg.steps.prep_01_bids_formatting.run = true;

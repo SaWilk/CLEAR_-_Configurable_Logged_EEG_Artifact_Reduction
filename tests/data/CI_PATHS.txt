@@ -1,0 +1,43 @@
+--- ADD full paths here
+
+***
+PROFILE: testing
+
+source_eeg_root:
+source_beh_root:
+bids_root:
+derivatives_root:
+
+**toolboxes
+
+eeglab:
+erplab:
+faster:
+
+***
+PROFILE: pc
+
+source_eeg_root:
+source_beh_root:
+bids_root:
+derivatives_root:
+
+**toolboxes
+
+eeglab:
+erplab:
+faster:
+
+***
+PROFILE: server
+
+source_eeg_root:
+source_beh_root:
+bids_root:
+derivatives_root:
+
+**toolboxes
+
+eeglab:
+erplab:
+faster:

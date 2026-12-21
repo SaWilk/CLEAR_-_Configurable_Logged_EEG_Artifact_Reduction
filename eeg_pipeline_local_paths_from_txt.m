@@ -1,11 +1,23 @@
-function local = eeg_pipeline_local_paths_from_txt()
+function local = eeg_pipeline_local_paths_from_txt(path_filename)
 % eeg_pipeline_local_paths
 % Reads local paths from the nearest PATHS.txt in this folder or a parent folder.
+
+if nargin < 1
+    path_filename = 'PATHS.txt';
+end
+
+nameparts = strsplit(path_filename, '.');
+
+assertTrue(strcmp(nameparts{2}, 'txt'), 'eeg_pipeline_local_paths_from_txt: InvalidFileName', ...
+        'The provided path filename must be a .txt file.');
+if numel(nameparts) < 2
+    path_filename = strjoin([nameparts{1}, 'txt', '.'])
+end
 
 local = struct();
 local.toolboxes = struct();
 
-path_info = readlines(find_paths_file());
+path_info = readlines(find_paths_file(path_filename));
 
 profile_idx = find(strcmp(path_info, "***"));
 
@@ -34,10 +46,10 @@ for P = 1:numel(profile_idx)
 
 end
 
-function paths_file = find_paths_file()
+function paths_file = find_paths_file(path_filename)
     current_dir = fileparts(mfilename('fullpath'));
     while true
-        candidate = fullfile(current_dir, 'PATHS.txt');
+        candidate = fullfile(current_dir, path_filename);
         if isfile(candidate)
             paths_file = candidate;
             return;
@@ -45,8 +57,8 @@ function paths_file = find_paths_file()
 
         parent_dir = fileparts(current_dir);
         if strcmp(parent_dir, current_dir)
-            error('eeg_pipeline_local_paths_compilate:PathsFileNotFound', ...
-                'Could not find PATHS.txt in the function folder or any parent folder.');
+            error('eeg_pipeline_local_paths_compilate: PathsFileNotFound', ...
+                'Could not find %s in the function folder or any parent folder.', path_filename);
         end
         current_dir = parent_dir;
     end
