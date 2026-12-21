@@ -4,7 +4,7 @@
 name: MATLAB
 
 on:
-  push:
+#  push:
 
   pull_request:
     branches: [main]
@@ -16,7 +16,34 @@ jobs:
     
     steps:
       - uses: actions/checkout@v6
-      
+        with:
+          lfs: true
+          fetch-depth: 0
+
+#      # Check out toolboxes and add to github workspace
+#      - name: Check out EEGLab
+#        uses: actions/checkout@v6
+#        with:
+#          repository: sccn/eeglab
+#          path: toolboxes/eeglab
+
+#      - name: Check out ERPLab
+#        uses: actions/checkout@v6
+#        with:
+#          repository: ucdavis/erplab
+#          path: toolboxes/erplab
+
+#      - name: Check out Fieldtrip
+#        uses: actions/checkout@v6
+#        with:
+#          repository: fieldtrip/fieldtrip
+#          path: toolboxes/fieldtrip
+
+ #     # move the test paths file to the repo root so that it can be found by the tests
+ #     - name: Move test paths file to repo root
+ #       run: |
+ #         mv ${{ github.workspace }}/tests/data/CI_PATHS.txt ${{ github.workspace }}/CI_PATHS.txt
+
       # Set up MATLAB and other MathWorks products on the runner.
       - name: Set up MATLAB
         uses: matlab-actions/setup-matlab@v3
@@ -25,7 +52,7 @@ jobs:
           cache: true
           # Set up additional products using the products input.
           # See https://github.com/matlab-actions/setup-matlab/#set-up-matlab
-          # products: Simulink Deep_Learning_Toolbox
+          products: Signal_Processing_Toolbox Statistics_and_Machine_Learning_Toolbox
 
       # Run tests authored using the MATLAB unit testing framework or Simulink Test.
       - name: Run MATLAB tests
@@ -33,7 +60,29 @@ jobs:
         with:
           select-by-folder: tests
          
+      - name: Check README is updated when files are added to test suite
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
 
+          added_test_files=$(git diff --diff-filter=A --name-only "$BASE_SHA" "$HEAD_SHA" -- tests/)
+
+          if [[ -z "$added_test_files" ]]; then
+            echo "No new files in test suite; skipping README check."
+            exit 0
+          fi
+
+          changed_test_readmes=$(git diff --diff-filter=ACMRT --name-only "$BASE_SHA" "$HEAD_SHA" |
+            grep -iE '^tests/(.*/)?[^/]*readme[^/]*$' || true)
+
+          if [[ -z "$changed_test_readmes" ]]; then
+            echo "New file(s) added under tests/, but no update in TEST_README file. Please add a short description of the new test(s) in the TEST_README"
+            exit 1
+          fi
+          
       # Alternatively, run tasks from your buildfile.m.
       # - name: Run MATLAB build
       #   uses: matlab-actions/run-build@v3

@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+tests/data/eeg/*.dat filter=lfs diff=lfs merge=lfs -text
+tests/data/eeg/*.vhdr filter=lfs diff=lfs merge=lfs -text
+tests/data/eeg/*.vmrk filter=lfs diff=lfs merge=lfs -text
