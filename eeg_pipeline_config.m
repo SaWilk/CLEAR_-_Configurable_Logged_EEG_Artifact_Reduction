@@ -84,7 +84,7 @@ cfg.paths.profile_paths = struct();
 
 % Load local paths from separate file eeg_pipeline_local_paths.m; 
 % adjust local and HPC paths to data there
-cfg.paths.profile_paths = eeg_pipeline_local_paths_from_txt();
+cfg.paths.profile_paths = eeg_pipeline_local_paths_from_txt('CI_PATHS.txt'); %default: 'PATHS.txt' in repo root, but for testing we use a separate file CI_PATHS.txt (in the tests folder)
 
 % only set these if paths deviate but you do not want to change the profile
 cfg.paths.bids_root_override        = "";
@@ -97,7 +97,7 @@ cfg.paths.source_beh_root_override  = "";
 % =========================================================================
 cfg.toolboxes = struct();
 
-local_paths = eeg_pipeline_local_paths_from_txt();   %% Load local paths from separate file eeg_pipeline_local_paths.m; 
+local_paths = eeg_pipeline_local_paths_from_txt('CI_PATHS.txt');   %% Load local paths from separate file eeg_pipeline_local_paths.m; 
 % adjust local and HPC paths for toolboxes there (EEGLab, FASTER, ERPLab)
 
 cfg.toolboxes.path_eeglab_pc     = string(local_paths.toolboxes.eeglab_pc);

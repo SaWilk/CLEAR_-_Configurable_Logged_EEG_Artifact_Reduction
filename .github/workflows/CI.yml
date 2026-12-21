@@ -39,6 +39,11 @@ jobs:
           repository: fieldtrip/fieldtrip
           path: toolboxes/fieldtrip
 
+      # move the test paths file to the repo root so that it can be found by the tests
+      - name: Move test paths file to repo root
+        run: |
+          mv tests/CI_PATHS.txt CI_PATHS.txt
+
       # Set up MATLAB and other MathWorks products on the runner.
       - name: Set up MATLAB
         uses: matlab-actions/setup-matlab@v3
