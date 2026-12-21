@@ -41,6 +41,7 @@ for P = 1:numel(profile_idx)
     local.(profile_name).bids_root        = get_path_from_lines(profile_lines, 'bids_root');
     local.(profile_name).derivatives_root = get_path_from_lines(profile_lines, 'derivatives_root');
 
+    % unless we change config to create toolbox path names based on profile names, we should add the default profiles as fields, so config doesn't crash
     toolbox_profile_name = profile_name;
     if strcmp(toolbox_profile_name, "hpc_hummel")
         toolbox_profile_name = "hpc";
