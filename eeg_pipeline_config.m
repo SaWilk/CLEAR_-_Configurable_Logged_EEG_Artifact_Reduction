@@ -73,12 +73,13 @@ cfg.bids.session_label       = " ";   % BIDS session label
 %   1) duplicate one block below
 %   2) give it a new name
 %   3) optionally set cfg.paths.profile_override to that name
+%  ---->> does not work for toolboxes!
 % -------------------------------------------------------------------------
 cfg.paths = struct();
 
 cfg.paths.branch_by_ica_method = true; % create separate 04/05/06 folders per ICA method
 
-cfg.paths.profile_override = ""; % leave empty for automatic profile selection; "pc" | "server_windows" | "hpc_hummel"
+cfg.paths.profile_override = "server"; % leave empty for automatic profile selection; "pc" | "server_windows" | "hpc_hummel"
 
 cfg.paths.profile_paths = struct();
 
