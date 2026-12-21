@@ -49,7 +49,7 @@ classdef BasicFunctionTest < matlab.unittest.TestCase
             end
 
             % move PATHS.txt to repo parent folder to simulate "real context" (not inside repo)
-            pathsFile = fullfile(testCase.RepoRoot, fileparts(rawFixtureDir),'CI_PATHS.txt');
+            pathsFile = fullfile(fileparts(rawFixtureDir),'CI_PATHS.txt');
             [copied, message] = copyfile(pathsFile, fullfile(fileparts(testCase.RepoRoot), 'CI_PATHS.txt'));
             testCase.assertTrue(copied, ...
                 sprintf('Could not stage paths file "%s": %s', pathsFile, message));
