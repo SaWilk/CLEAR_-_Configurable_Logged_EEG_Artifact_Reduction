@@ -6,12 +6,15 @@ if nargin < 1
     path_filename = 'PATHS.txt';
 end
 
-nameparts = strsplit(path_filename, '.');
+[~, ~, extension] = fileparts(path_filename);
 
-assertTrue(strcmp(nameparts{2}, 'txt'), 'eeg_pipeline_local_paths_from_txt: InvalidFileName', ...
-        'The provided path filename must be a .txt file.');
-if numel(nameparts) < 2
-    path_filename = strjoin([nameparts{1}, 'txt', '.'])
+if ~isempty(extension)
+    if ~strcmpi(extension, '.txt')
+        error('eeg_pipeline_local_paths_from_txt:InvalidFileName', ...
+            'The provided path filename must be a .txt file.');
+    end
+else
+    path_filename = [char(path_filename) '.txt'];
 end
 
 local = struct();
