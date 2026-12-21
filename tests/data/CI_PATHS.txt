@@ -29,6 +29,20 @@ erplab:
 faster:
 
 ***
+PROFILE: hpc
+
+source_eeg_root:
+source_beh_root:
+bids_root:
+derivatives_root:
+
+**toolboxes
+
+eeglab:
+erplab:
+faster:
+
+***
 PROFILE: server
 
 source_eeg_root:
