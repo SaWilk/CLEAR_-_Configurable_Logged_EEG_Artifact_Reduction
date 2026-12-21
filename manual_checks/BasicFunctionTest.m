@@ -63,7 +63,7 @@ classdef BasicFunctionTest < matlab.unittest.TestCase
             cfg.pipeline.name        = "PipeTest"; % set recognizable name: project name used in cfg and logsheader
             cfg.constants.log_prefix_master = "runtest"; % master log filename prefix
 
-            cfg.paths.profile_override = "server";
+%            cfg.paths.profile_override = "server";
 
             cfg.paths.source_eeg_root = string(testCase.InputDir);
             cfg.paths.source_beh_root = string(testCase.InputDir);
@@ -196,6 +196,7 @@ classdef BasicFunctionTest < matlab.unittest.TestCase
                     '(?:_run-(\d+))?\.vhdr$'];
 
                 % set up for step 02: need to merge main branch first to have most current settings
+                
 
                 % set up for step 03
                 cfg.prep_03.crop_to_task_markers = true;

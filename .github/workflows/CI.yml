@@ -20,29 +20,29 @@ jobs:
           lfs: true
           fetch-depth: 0
 
-      # Check out toolboxes and add to github workspace
-      - name: Check out EEGLab
-        uses: actions/checkout@v6
-        with:
-          repository: sccn/eeglab
-          path: toolboxes/eeglab
+#      # Check out toolboxes and add to github workspace
+#      - name: Check out EEGLab
+#        uses: actions/checkout@v6
+#        with:
+#          repository: sccn/eeglab
+#          path: toolboxes/eeglab
 
-      - name: Check out ERPLab
-        uses: actions/checkout@v6
-        with:
-          repository: ucdavis/erplab
-          path: toolboxes/erplab
+#      - name: Check out ERPLab
+#        uses: actions/checkout@v6
+#        with:
+#          repository: ucdavis/erplab
+#          path: toolboxes/erplab
 
-      - name: Check out Fieldtrip
-        uses: actions/checkout@v6
-        with:
-          repository: fieldtrip/fieldtrip
-          path: toolboxes/fieldtrip
+#      - name: Check out Fieldtrip
+#        uses: actions/checkout@v6
+#        with:
+#          repository: fieldtrip/fieldtrip
+#          path: toolboxes/fieldtrip
 
-      # move the test paths file to the repo root so that it can be found by the tests
-      - name: Move test paths file to repo root
-        run: |
-          mv ${{ github.workspace }}/tests/data/CI_PATHS.txt ${{ github.workspace }}/CI_PATHS.txt
+ #     # move the test paths file to the repo root so that it can be found by the tests
+ #     - name: Move test paths file to repo root
+ #       run: |
+ #         mv ${{ github.workspace }}/tests/data/CI_PATHS.txt ${{ github.workspace }}/CI_PATHS.txt
 
       # Set up MATLAB and other MathWorks products on the runner.
       - name: Set up MATLAB
