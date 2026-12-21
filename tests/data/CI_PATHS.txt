@@ -10,9 +10,9 @@ derivatives_root:
 
 **toolboxes
 
-eeglab: $GITHUB_WORKSPACE/toolboxes/eeglab
-erplab: $GITHUB_WORKSPACE/toolboxes/eeglab
-faster: $GITHUB_WORKSPACE/toolboxes/faster
+eeglab: /home/runner/work/CLEAR_-_Configurable_Logged_EEG_Artifact_Reduction/CLEAR_-_Configurable_Logged_EEG_Artifact_Reduction/toolboxes/eeglab
+erplab: /home/runner/work/CLEAR_-_Configurable_Logged_EEG_Artifact_Reduction/CLEAR_-_Configurable_Logged_EEG_Artifact_Reduction/toolboxes/erplab
+faster: /home/runner/work/CLEAR_-_Configurable_Logged_EEG_Artifact_Reduction/CLEAR_-_Configurable_Logged_EEG_Artifact_Reduction/toolboxes/faster
 
 ***
 PROFILE: pc

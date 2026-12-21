@@ -47,7 +47,7 @@ jobs:
           cache: true
           # Set up additional products using the products input.
           # See https://github.com/matlab-actions/setup-matlab/#set-up-matlab
-          products: Signal_Processing_Toolbox, Statistics_And_Machine_Learning_Toolbox
+          products: Signal_Processing_Toolbox Statistics_and_Machine_Learning_Toolbox
 
       # Run tests authored using the MATLAB unit testing framework or Simulink Test.
       - name: Run MATLAB tests
