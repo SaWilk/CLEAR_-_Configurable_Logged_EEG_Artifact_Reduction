@@ -195,8 +195,40 @@ classdef BasicFunctionTest < matlab.unittest.TestCase
                     regexptranslate('escape', char(cfg.bids.task_label)) ...
                     '(?:_run-(\d+))?\.vhdr$'];
 
-                % set up for step 02: need to merge main branch first to have most current settings
-                
+                % set up for step 02
+                triggerfixCfg = cfg.paradigms.myParadigm.triggerfix;
+                triggerfixCfg.use_gating_from_start_markers = false;
+                triggerfixCfg.phase_strategy = "trigger_then_block_fallback";
+                triggerfixCfg.run_raw_order_qc = false;
+                triggerfixCfg.enable_first_match_replacements = false;
+                triggerfixCfg.first_match_replacements = {};
+                triggerfixCfg.enable_conditional_replacements = modeIndex == 2;
+                triggerfixCfg.conditional_replacements = {};
+                triggerfixCfg.raw_triggers = struct();
+                triggerfixCfg.blocking = struct();
+                triggerfixCfg.blocking.count_scope = "global";
+
+                if modeIndex == 1
+                    triggerfixCfg.raw_triggers.rawA = "S 12";
+                    triggerfixCfg.blocking.categoryA.raw_key = "rawA";
+                    triggerfixCfg.blocking.categoryA.blocks = { ...
+                        struct('n', Inf, 'code', "S 4")};
+                else
+                    triggerfixCfg.conditional_replacements = { ...
+                        struct('match_code', "S 3", 'previous_code', "S 3", ...
+                            'previous_n', 4, 'replace_code', "S 33", ...
+                            'max_replacements', Inf), ...
+                        struct('match_code', "S 3", 'previous_code', "S 4", ...
+                            'previous_n', 4, 'replace_code', "S 43", ...
+                            'max_replacements', Inf), ...
+                        struct('match_code', "S 4", 'previous_code', "S 3", ...
+                            'previous_n', 4, 'replace_code', "S 34", ...
+                            'max_replacements', Inf), ...
+                        struct('match_code', "S 4", 'previous_code', "S 4", ...
+                            'previous_n', 4, 'replace_code', "S 44", ...
+                            'max_replacements', Inf)};
+                end
+                cfg.paradigms.myParadigm.triggerfix = triggerfixCfg;
 
                 % set up for step 03
                 cfg.prep_03.crop_to_task_markers = true;
@@ -223,10 +255,11 @@ classdef BasicFunctionTest < matlab.unittest.TestCase
                 cfg.prep_06.min_trials_per_condition_enable = true;
                 cfg.prep_06.min_trials_per_condition_min_n = 3;
                 if modeIndex == 2
-                    cfg.prep_06.events_phase = {'S  3', 'S  4'};
+                    cfg.prep_06.events_phase = { ...
+                        'S 3', 'S 33', 'S 34', 'S 43', 'S 44'};
                     cfg.prep_06.min_trials_per_condition_codes = { ...
-                        'reward', {'S  3'}; ...
-                        'no_reward', {'S  4'}};
+                        'reward', {'S 3', 'S 33', 'S 43'}; ...
+                        'no_reward', {'S 4', 'S 34', 'S 44'}};
                 end
 
                 % set output directories per mode and test that they are outside the repository
@@ -261,6 +294,7 @@ classdef BasicFunctionTest < matlab.unittest.TestCase
                     char(taskLabels(modeIndex))));
 
                 run_eeg_pipeline(cfg);
+                triggerfixHelpers = eeg_pipeline_helpers('');
 
                 for subjectIndex = 1:numel(subjectIds)
                     subjectId = subjectIds{subjectIndex};
@@ -301,6 +335,41 @@ classdef BasicFunctionTest < matlab.unittest.TestCase
                         char(taskLabels(modeIndex)))));
                     for runIndex = 1:numel(matchingHeaders)
                         [~, runBase] = fileparts(matchingHeaders(runIndex).name);
+                        triggerfixDir = fullfile(derivativesDir, ...
+                            '01_trigger_fix', ['sub-' subjectId]);
+                        triggerfixSet = [runBase '_triggersfixed.set'];
+                        triggerfixPath = fullfile(triggerfixDir, triggerfixSet);
+                        testCase.verifyPipelineCondition(isfile(triggerfixPath), ...
+                            sprintf('Expected Step 02 output was not created: %s', ...
+                            triggerfixPath));
+                        if isfile(triggerfixPath)
+                            fixedEEG = triggerfixHelpers.safe_load_set( ...
+                                triggerfixDir, triggerfixSet, triggerfixHelpers);
+                            fixedTypes = strings(1, numel(fixedEEG.event));
+                            for eventIndex = 1:numel(fixedEEG.event)
+                                fixedTypes(eventIndex) = string( ...
+                                    triggerfixHelpers.normalize_trigger_type( ...
+                                    fixedEEG.event(eventIndex).type));
+                            end
+
+                            if modeIndex == 1
+                                expectedCodes = ["S 11", "S 21", "S 12", "S 4"];
+                                expectedCounts = [1, 1, 0, 1];
+                                testCase.verifyPipelineCondition( ...
+                                    arrayfun(@(code) sum(fixedTypes == code), ...
+                                    expectedCodes) == expectedCounts, ...
+                                    'Baseline triggerfix should rename only S 12 to S 4.');
+                            else
+                                expectedCodes = ["S 3", "S 4", "S 33", ...
+                                    "S 34", "S 43", "S 44"];
+                                expectedCounts = [1, 0, 15, 11, 11, 2];
+                                testCase.verifyPipelineCondition( ...
+                                    arrayfun(@(code) sum(fixedTypes == code), ...
+                                    expectedCodes) == expectedCounts, ...
+                                    'Door triggerfix should distinguish current and previous outcomes.');
+                            end
+                        end
+
                         expectedDataFiles = {
                             fullfile(derivativesDir, '02_until_ica', ['sub-' subjectId], ...
                                 [runBase '_preica.set'])
@@ -468,7 +537,7 @@ classdef BasicFunctionTest < matlab.unittest.TestCase
 
             fprintf('\nBasicFunctionTest summary:\n');
             if testCase.PipelineChecksPassed
-                fprintf('Steps 01, 03, 04, 05 and 06 passed basic output test.\n');
+                fprintf('Steps 01, 02, 03, 04, 05 and 06 passed basic output test.\n');
             else
                 fprintf('Basic output test failed; see MATLAB test diagnostics.\n');
             end
