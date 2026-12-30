@@ -19,6 +19,7 @@ classdef TriggerfixTest < matlab.unittest.TestCase
             helpers.log_msg_default = @(varargin) [];
             helpers.safe_save_set = @TriggerfixTest.saveSet;
             cfg.io.overwrite_mode = "delete";
+            cfg.prep_01.input_format = "brainvision";
 
             cfg.paradigms.myParadigm.triggerfix.run_raw_order_qc = false;
             cfg.paradigms.myParadigm.triggerfix.gates.start_markers = struct('practice', "S 81", 'test', "S 82");

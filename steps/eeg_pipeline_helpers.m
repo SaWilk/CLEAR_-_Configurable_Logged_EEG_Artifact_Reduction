@@ -29,6 +29,7 @@ helpers.get_raw_trigger_from_key = @get_raw_trigger_from_key_impl;
 helpers.map_trigger_by_table     = @map_trigger_by_table_impl;
 helpers.default_prep03_cfg       = @default_prep03_cfg_impl;
 helpers.default_prep06_cfg       = @default_prep06_cfg_impl;
+helpers.resolve_prep01_cfg       = @resolve_prep01_cfg_impl;
 
 % -------------------------------------------------------------------------
 % Logging and basic filesystem helpers
@@ -79,6 +80,8 @@ helpers.safe_load_set   = @safe_load_set_impl;
 helpers.find_bids_vhdr  = @find_bids_vhdr_impl;
 helpers.safe_load_bv    = @safe_load_bv_impl;
 helpers.getfield_safe   = @getfield_safe_impl;
+helpers.find_bids_eeg   = @find_bids_eeg_impl;
+helpers.load_raw_eeg    = @load_raw_eeg_impl;
 
 % -------------------------------------------------------------------------
 % EEG comment / trigger helpers
@@ -323,6 +326,53 @@ switch mode
         profile = "pc";
 end
 end
+
+
+function prep01_cfg = resolve_prep01_cfg_impl(cfg)
+% Resolve the file extension and configured filename regexes for the
+% selected raw EEG format. Regex patterns themselves remain in the config.
+ 
+prep01_cfg = cfg.prep_01;
+
+id_digits = regexp( ...
+    char(cfg.constants.valid_sub_id_regex), ...
+    '\\d\{(\d+)\}', 'tokens', 'once');
+
+if isempty(id_digits)
+    subject_id_pattern = '\d+';
+else
+    subject_id_pattern = ['\d{' id_digits{1} '}'];
+end
+
+session_label = regexprep(char(string(cfg.bids.session_label)), '^ses-', '');
+session_label = regexptranslate('escape', session_label);
+
+task_label = regexprep(char(string(cfg.bids.task_label)), '^task-', '');
+task_label = regexptranslate('escape', task_label);
+
+input_format = lower(strtrim(string(prep01_cfg.input_format)));
+
+switch input_format
+    case "brainvision"
+        extension = '.vhdr';
+    case "bdf"
+        extension = '.bdf';
+end
+
+prep01_cfg.raw_input_regex = [ ...
+    '(?i)^sub-(' subject_id_pattern ')_ses-' session_label ...
+    '_task-' task_label '(?:_run-(\d+))?\' extension '$'];
+
+prep01_cfg.existing_bids_input_regex = ...
+    ['^sub-(\d+)_ses-(\d+)_task-([A-Za-z0-9]+)(?:_run-(\d+))?_eeg\' extension '$'];
+
+prep01_cfg.raw_input_extension = string(extension);
+
+prep01_cfg.session_label = cfg.bids.session_label; 
+prep01_cfg.task_label    = cfg.bids.task_label;    
+
+end
+
 
 function out = merge_structs_recursive_impl(base, override)
 if nargin < 1 || isempty(base)
@@ -621,30 +671,72 @@ else
         cfg.steps.prep_01_bids_formatting.run;
 
     if use_step01_source_discovery
-        source_root = char(string(cfg.paths.source_eeg_root));
+         source_root = char(string(cfg.paths.source_eeg_root));
         discovery_root = string(source_root);
 
         if exist(source_root, 'dir') ~= 7
             error('Step 01 subject discovery failed: source_eeg_root does not exist: %s', source_root);
         end
 
-        if isfield(cfg, 'prep_01') && isfield(cfg.prep_01, 'raw_eeg_regex') && ...
-                strlength(string(cfg.prep_01.raw_eeg_regex)) > 0
-            raw_regex = char(string(cfg.prep_01.raw_eeg_regex));
-        else
-            raw_regex = '^.*?(\d{3})(?:_(\d{3}))?\.vhdr$'; %raw_regex = '^.*?(\d{3})(?:_(\d{3}))?\.vhdr$';
+        if ~isfield(cfg, 'prep_01') || ...
+                ~isfield(cfg.prep_01, 'raw_input_extension') || ...
+                ~isfield(cfg.prep_01, 'raw_input_regex') || ...
+                ~isfield(cfg, 'bids') || ...
+                ~isfield(cfg.bids, 'session_label') || ...
+                ~isfield(cfg.bids, 'task_label')
+            error('Subject discovery requires prep_01.raw_input_extension, prep_01.raw_input_regex, and BIDS session/task labels.');
         end
-        
-        dir_info = dir(fullfile(source_root, '**', '*.vhdr'));
-        %dir_info = dir(fullfile(source_root, '*.vhdr'));
+
+        session_label = char(string(cfg.bids.session_label));
+        session_label = regexprep(session_label, '^ses-', '');
+
+        task_label = char(string(cfg.bids.task_label));
+        task_label = regexprep(task_label, '^task-', '');
+
+        raw_ext = char(string(cfg.prep_01.raw_input_extension));
+        raw_regex = char(string(cfg.prep_01.raw_input_regex));
+
         tmp_ids = {};
 
-        for k = 1:numel(dir_info)
-            this_name = dir_info(k).name;
-            tok = regexp(this_name, raw_regex, 'tokens', 'once');
+        % Subject-folder layout:
+        % source_root/sub-XXX/ses-X/task-Y/eeg/*.ext
+        subject_entries = dir(fullfile(source_root, 'sub-*'));
+        subject_dirs = subject_entries([subject_entries.isdir]);
 
-            if ~isempty(tok) && ~isempty(tok{1})
-                tmp_ids{end+1} = char(string(tok{1})); %#ok<AGROW>
+        for k = 1:numel(subject_dirs)
+            folder_tokens = regexp(subject_dirs(k).name, '^sub-(\d+)$', 'tokens', 'once');
+            if isempty(folder_tokens)
+                continue;
+            end
+
+            this_sub_id = folder_tokens{1};
+            expected_eeg_dir = fullfile( ...
+                source_root, subject_dirs(k).name, ...
+                ['ses-' session_label], ...
+                ['task-' task_label], ...
+                'eeg');
+            eeg_files = dir(fullfile(expected_eeg_dir, ['*' raw_ext]));
+
+            for f = 1:numel(eeg_files)
+                tokens = regexp(eeg_files(f).name, raw_regex, 'tokens', 'once');
+                if ~isempty(tokens) && strcmp(tokens{1}, this_sub_id)
+                    tmp_ids{end+1} = this_sub_id; %#ok<AGROW>
+                    break;
+                end
+            end
+        end
+
+        % Flat layout:
+        % source_root/sub-XXX_<...>.*ext
+        flat_files = dir(fullfile(source_root, ['sub-*' raw_ext]));
+        for f = 1:numel(flat_files)
+            if flat_files(f).isdir
+                continue;
+            end
+
+            tokens = regexp(flat_files(f).name, raw_regex, 'tokens', 'once');
+            if ~isempty(tokens)
+                tmp_ids{end+1} = tokens{1}; %#ok<AGROW>
             end
         end
 
@@ -1723,6 +1815,102 @@ EEG = eeg_checkset(EEG);
 if nargin >= 3 && isstruct(helpers) && isfield(helpers, 'log_msg_default')
     helpers.log_msg_default('Loaded set: %s', full_path);
 end
+end
+
+function [eeg_dir, eeg_name] = find_bids_eeg_impl(paths, subj_id, input_ext, helpers)
+eeg_dir = '';
+eeg_name = '';
+
+candidate_dirs = {};
+
+if isfield(paths, 'bids_ses_dir') && ...
+        strlength(string(paths.bids_ses_dir)) > 0
+    candidate_dirs{end+1} = fullfile( ...
+        char(string(paths.bids_ses_dir)), 'eeg');
+end
+
+if isfield(paths, 'bids_sub_dir') && ...
+        strlength(string(paths.bids_sub_dir)) > 0
+    if isfield(paths, 'session_label') && ...
+            strlength(string(paths.session_label)) > 0
+        candidate_dirs{end+1} = fullfile( ...
+            char(string(paths.bids_sub_dir)), ...
+            ['ses-' char(string(paths.session_label))], 'eeg');
+    end
+    candidate_dirs{end+1} = fullfile( ...
+        char(string(paths.bids_sub_dir)), 'eeg');
+end
+
+candidate_dirs = unique(candidate_dirs, 'stable');
+
+input_ext = char(string(input_ext));
+task_label = "";
+if isfield(paths, 'bids_task_label') && ...
+        strlength(string(paths.bids_task_label)) > 0
+    task_label = string(paths.bids_task_label);
+end
+
+for d = 1:numel(candidate_dirs)
+    this_dir = candidate_dirs{d};
+    if exist(this_dir, 'dir') ~= 7
+        continue;
+    end
+
+    if strlength(task_label) > 0
+        candidates = dir(fullfile(this_dir, ...
+            sprintf('*task-%s*_eeg%s', char(task_label), input_ext)));
+    else
+        candidates = [];
+    end
+
+    if strlength(task_label) > 0
+    candidates = dir(fullfile(this_dir, ...
+        sprintf('*task-%s*_eeg%s', char(task_label), input_ext)));
+    else
+    candidates = dir(fullfile(this_dir, ['*_eeg' input_ext]));
+    end
+
+    if isempty(candidates)
+        continue;
+    end
+
+    [~, newest_idx] = max([candidates.datenum]);
+    eeg_dir = this_dir;
+    eeg_name = candidates(newest_idx).name;
+    break;
+end
+
+if isempty(eeg_name) && nargin >= 4 && ...
+        isfield(helpers, 'log_msg_default')
+    helpers.log_msg_default( ...
+        'prep03_untilica: no BIDS EEG file with extension %s found for sub-%s.', ...
+        input_ext, subj_id);
+end
+end
+
+function EEG = load_raw_eeg_impl(filename)
+
+[~, ~, ext] = fileparts(filename);
+
+switch lower(ext)
+    case '.bdf'
+        if exist('pop_biosig', 'file') ~= 2
+            error('BDF-import unsuccessful: pop_biosig not found.');
+        end
+        EEG = pop_biosig(filename);
+
+    case '.vhdr'
+        if exist('pop_loadbv', 'file') ~= 2
+            error('BrainVision-import unsuccessful: pop_loadbv not found.');
+        end
+        [folder, name, ext] = fileparts(filename);
+        EEG = pop_loadbv(folder, [name ext]);
+
+    otherwise
+        error('raw data format not supported: %s', ext);
+end
+
+EEG = eeg_checkset(EEG);
 end
 
 function [vhdr_dir, vhdr_name] = find_bids_vhdr_impl(paths, subj_id, helpers)
