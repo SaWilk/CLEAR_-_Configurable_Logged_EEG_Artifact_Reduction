@@ -1,0 +1,43 @@
+--- ADD full paths here
+
+***
+PROFILE: pc
+
+source_eeg_root: /your/raw/EEG/data/folder
+source_beh_root: /your/raw/behavioural/data/folder
+bids_root: /where/the/pipeline/puts/BIDS-formatted/rawdata
+derivatives_root: /where/the/pipeline/puts/all/created/outputs
+
+**toolboxes
+
+eeglab: /full/path/to/eeglab
+erplab: /full/path/to/erplab (even though it's probably in the eeglab plugins folder)
+faster: /full/path/to/faster
+
+***
+PROFILE: hpc
+
+source_eeg_root:
+source_beh_root:
+bids_root:
+derivatives_root:
+
+**toolboxes
+
+eeglab:
+erplab:
+faster:
+
+***
+PROFILE: server
+
+source_eeg_root:
+source_beh_root:
+bids_root:
+derivatives_root:
+
+**toolboxes
+
+eeglab:
+erplab:
+faster:

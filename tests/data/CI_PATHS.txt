@@ -1,0 +1,43 @@
+--- ADD full paths here
+
+***
+PROFILE: pc
+
+source_eeg_root:
+source_beh_root:
+bids_root:
+derivatives_root:
+
+**toolboxes
+
+eeglab:
+erplab:
+faster:
+
+***
+PROFILE: hpc
+
+source_eeg_root:
+source_beh_root:
+bids_root:
+derivatives_root:
+
+**toolboxes
+
+eeglab:
+erplab:
+faster:
+
+***
+PROFILE: server
+
+source_eeg_root:
+source_beh_root:
+bids_root:
+derivatives_root:
+
+**toolboxes
+
+eeglab: /home/runner/work/CLEAR_-_Configurable_Logged_EEG_Artifact_Reduction/CLEAR_-_Configurable_Logged_EEG_Artifact_Reduction/toolboxes/eeglab
+erplab: /home/runner/work/CLEAR_-_Configurable_Logged_EEG_Artifact_Reduction/CLEAR_-_Configurable_Logged_EEG_Artifact_Reduction/toolboxes/erplab
+faster: /home/runner/work/CLEAR_-_Configurable_Logged_EEG_Artifact_Reduction/CLEAR_-_Configurable_Logged_EEG_Artifact_Reduction/toolboxes/faster
